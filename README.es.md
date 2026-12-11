@@ -6,7 +6,7 @@
 
 Etymon descompone palabras del español y del inglés en sus partes etimológicas (prefijos, raíces, sufijos, terminaciones) y explica qué significaba cada parte, para que cualquier persona entienda una palabra a partir de su origen. Escribe una palabra o una oración completa en la barra de búsqueda; cada palabra con contenido recibe una tarjeta con:
 
-- la palabra dibujada como un árbol: cada parte de color, marcada con un corchete y unida a su forma original, su lengua de origen y su significado, y todas ellas al sentido literal de la palabra (*presidente*: «el que se sienta delante») y a su significado actual;
+- la palabra dibujada como un árbol: cada parte de color, marcada con un corchete y unida a su forma original, su lengua de origen y su significado, y todas ellas al sentido literal de la palabra (*presidente*: «el que se sienta delante») y a su significado actual. Con ratón o trackpad, cuando las partes caben en una fila, los cuadros se pueden arrastrar y las líneas los siguen (doble clic para devolver uno a su sitio);
 - cómo el sentido literal llevó al significado actual;
 - la cadena de formas desde la más antigua documentada hasta la palabra de hoy;
 - enlaces a las entradas de Wiktionary en que se basa, y un aviso cuando parte del análisis no está respaldado por ellas.

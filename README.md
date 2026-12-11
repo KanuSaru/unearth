@@ -6,7 +6,7 @@
 
 Etymon breaks English and Spanish words into their etymological parts (prefixes, roots, suffixes, inflectional endings) and explains what each part meant, so that anyone can understand a word through its origin. Type a word or a whole sentence in the search bar; every content word gets a card with:
 
-- the word drawn as a tree: each coloured part bracketed and wired to its original form, source language and meaning, and all of them to the word's literal sense (*presidente*: "the one who sits in front") and current meaning;
+- the word drawn as a tree: each coloured part bracketed and wired to its original form, source language and meaning, and all of them to the word's literal sense (*presidente*: "the one who sits in front") and current meaning. With a mouse or trackpad, when the parts fit in one row, the boxes can be dragged around and the wires follow (double-click puts one back);
 - how the literal sense led to the current meaning;
 - the chain of forms from the oldest attested one to today's word;
 - links to the Wiktionary entries it is based on, and a warning when part of the analysis is not backed by them.

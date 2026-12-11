@@ -20,7 +20,7 @@ const STRINGS = {
     },
     from: "del", lemma: "Forma base", langEs: "español", langEn: "inglés", literally: "literalmente",
     correctedTo: "Resultados para", correctedFrom: "escribiste", didYouMean: "¿Buscabas",
-    corrections: (list) => `Se corrigió: ${list}.`,
+    corrections: (list) => `Se corrigió: ${list}.`, dragHint: "Arrastra los cuadros · doble clic para devolverlos a su sitio",
     confidence: { high: "confianza alta", medium: "confianza media", low: "confianza baja" },
     unsourced: "Wiktionary no respalda todo este análisis: parte se basa en conocimiento general. Contrástalo antes de citarlo.",
     notWord: "No parece una palabra de este idioma.",
@@ -54,7 +54,7 @@ const STRINGS = {
     },
     from: "from", lemma: "Base form", langEs: "Spanish", langEn: "English", literally: "literally",
     correctedTo: "Showing results for", correctedFrom: "you typed", didYouMean: "Did you mean",
-    corrections: (list) => `Corrected: ${list}.`,
+    corrections: (list) => `Corrected: ${list}.`, dragHint: "Drag the boxes · double-click to put one back",
     confidence: { high: "high confidence", medium: "medium confidence", low: "low confidence" },
     unsourced: "Wiktionary does not back all of this analysis: part of it rests on general knowledge. Check it before citing.",
     notWord: "This doesn't look like a word of this language.",
@@ -216,12 +216,30 @@ function render(data, provisional = false) {
     sentence.hidden = true;
   }
 
-  // Keep keyboard focus on the same card when the final answer replaces the quick one.
+  // When the final answer replaces the quick one: keep keyboard focus on the same
+  // card, keep the boxes where they were dragged, and don't make them rise again.
   const focusedCard = document.activeElement?.closest?.("#cards .card")?.id;
+  const moved = new Map($$("#cards .card").map((c) => [c.id, $$(".movable", c).map((m) => [m.dataset.dx, m.dataset.dy])]));
+  const sameSearch = state.shownText === data.text;
+  state.shownText = data.text;
+  $("#cards").classList.toggle("settled", sameSearch);
   $("#cards").replaceChildren(...shown.map((k) => card(data.words[k])));
   if (focusedCard) document.getElementById(focusedCard)?.focus();
   resized.disconnect();
-  $$("#cards .tree").forEach((tree) => resized.observe(tree)); // draws the wires now and on every resize
+  $$("#cards .tree").forEach((tree) => {
+    makeMovable(tree);
+    const offsets = sameSearch && moved.get(tree.closest(".card").id);
+    if (offsets) {
+      $$(".movable", tree).forEach((m, i) => {
+        const [dx, dy] = offsets[i] || [];
+        if (!dx && !dy) return;
+        Object.assign(m.dataset, { dx, dy });
+        m.style.translate = `${dx}px ${dy}px`;
+      });
+    }
+    resized.observe(tree); // draws the wires now and on every resize
+    if (!sameSearch) follow(tree, 1000); // the boxes rise into place
+  });
   document.fonts?.ready.then(() => $$("#cards .tree").forEach(wire));
 
   $("#cards").classList.toggle("provisional", provisional);
@@ -279,10 +297,10 @@ function card(w) {
         ? h(
             "ol",
             { class: "glosses", lang: state.ui },
-            parts.map((p) =>
+            parts.map((p, i) =>
               h(
                 "li",
-                { class: "gloss", style: kindColor(p.kind) },
+                { class: "gloss", style: `${kindColor(p.kind)}; --i: ${i}` },
                 h("span", { class: "g-kind" }, s.kinds[p.kind] || p.kind),
                 h("span", { class: "g-form", lang: w.language }, p.origin_form || p.segment),
                 p.origin_language ? h("span", { class: "g-lang" }, p.origin_language) : null,
@@ -300,7 +318,8 @@ function card(w) {
             w.definition ? h("p", { class: "node-def" }, w.definition) : null
           )
         : null,
-      document.createElementNS(SVG, "svg")
+      document.createElementNS(SVG, "svg"),
+      h("p", { class: "tree-hint", lang: state.ui, "aria-hidden": "true" }, s.dragHint)
     ),
     h(
       "div",
@@ -349,8 +368,10 @@ function wire(tree) {
   const segs = $$(".word .seg", tree);
   const glosses = $$(".gloss", tree);
   const node = $(".node", tree);
-  const oneRow = new Set(glosses.map((g) => Math.round(g.getBoundingClientRect().top))).size <= 1;
+  // Where each gloss sits in the layout (offsetTop ignores animations and drags).
+  const oneRow = new Set(glosses.map((g) => g.offsetTop)).size <= 1;
   tree.classList.toggle("wired", oneRow);
+  if (!oneRow) tree.querySelectorAll(".movable").forEach(putBack); // a list has no room for moved boxes
   const box = tree.getBoundingClientRect(); // measured after the class, which changes the spacing
   const lines = [];
   if (oneRow) {
@@ -366,11 +387,82 @@ function wire(tree) {
   svg.setAttribute("aria-hidden", "true");
   svg.replaceChildren(
     ...lines.map(([[x1, y1], [x2, y2]]) => {
-      const line = document.createElementNS(SVG, "line");
-      Object.entries({ x1, y1: y1 + 6, x2, y2: y2 - 6 }).forEach(([k, v]) => line.setAttribute(k, v.toFixed(1)));
-      return line;
+      // A soft S-curve, leaving and entering each box vertically.
+      [y1, y2] = [y1 + 6, y2 - 6];
+      const mid = (y1 + y2) / 2;
+      const path = document.createElementNS(SVG, "path");
+      const f = (n) => n.toFixed(1);
+      path.setAttribute("d", `M${f(x1)} ${f(y1)} C${f(x1)} ${f(mid)} ${f(x2)} ${f(mid)} ${f(x2)} ${f(y2)}`);
+      return path;
     })
   );
+}
+
+/** Redraws a tree's wires on every frame for ``ms``, while its boxes move by themselves. */
+function follow(tree, ms) {
+  const end = performance.now() + ms;
+  const step = (now) => {
+    if (!tree.isConnected) return;
+    wire(tree);
+    if (now < end) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// --- Moving the boxes, as on a whiteboard ----------------------------------------
+// Only with a mouse or trackpad: on a touch screen a drag must scroll the page.
+const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
+
+/** Sends a dragged box back to its place in the layout. */
+function putBack(el) {
+  el.dataset.dx = el.dataset.dy = "";
+  el.style.translate = "";
+}
+
+/** The word, each part and the definition can be dragged; the wires follow. A
+ * double-click sends a box back. Only while the tree is wired. */
+function makeMovable(tree) {
+  for (const el of tree.querySelectorAll(".word, .gloss, .node")) {
+    el.classList.add("movable");
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || !finePointer.matches || !tree.classList.contains("wired") || el.classList.contains("dragging")) return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      const [dx0, dy0] = [+el.dataset.dx || 0, +el.dataset.dy || 0];
+      const r = el.getBoundingClientRect();
+      const box = tree.getBoundingClientRect();
+      // The box's centre stays inside the tree.
+      const left = box.left - (r.left - dx0) - r.width / 2, right = box.right - (r.left - dx0) - r.width / 2;
+      const top = box.top - (r.top - dy0) - r.height / 2, bottom = box.bottom - (r.top - dy0) - r.height / 2;
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+      el.classList.add("dragging");
+      let frame = 0;
+      const move = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        const dx = clamp(dx0 + ev.clientX - e.clientX, left, right);
+        const dy = clamp(dy0 + ev.clientY - e.clientY, top, bottom);
+        el.dataset.dx = dx;
+        el.dataset.dy = dy;
+        el.style.translate = `${dx}px ${dy}px`;
+        if (!frame) frame = requestAnimationFrame(() => ((frame = 0), wire(tree)));
+      };
+      const stop = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", stop);
+        el.removeEventListener("pointercancel", stop);
+        el.classList.remove("dragging");
+        follow(tree, 500); // the box springs back to its size
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", stop);
+      el.addEventListener("pointercancel", stop);
+    });
+    el.addEventListener("dblclick", () => {
+      putBack(el);
+      follow(tree, 700);
+    });
+  }
 }
 
 const resized = new ResizeObserver((entries) => entries.forEach((e) => wire(e.target)));

@@ -167,14 +167,43 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(
 
 /* --- The word tree: word → bracketed parts → their meanings → today's meaning --- */
 .tree {
-  position: relative; margin: 14px 0 4px; padding: 26px 12px 30px;
+  position: relative; overflow: clip; /* boxes dragged to an edge never widen the page */ margin: 14px 0 4px; padding: 26px 12px 30px;
   display: flex; flex-direction: column; align-items: center; text-align: center;
   border-radius: 12px;
   background-image: radial-gradient(color-mix(in srgb, var(--muted) 30%, transparent) 1px, transparent 1.2px);
   background-size: 22px 22px; background-position: center;
 }
 .tree > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.tree > svg line { stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 5; opacity: .75; }
+.tree > svg path {
+  fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 5; opacity: .75;
+}
+/* While the pointer is over a tree, its dashes drift down, from the parts to the meaning. */
+.tree:hover > svg path { animation: flow 1.8s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -20; } }
+
+/* The boxes rise into place, one after another, and can be dragged around. */
+#cards.settled .tree .gloss, #cards.settled .tree .node { animation: none; }
+.tree .gloss { animation: rise .5s cubic-bezier(.2, .8, .3, 1.2) backwards; animation-delay: calc(var(--i, 0) * 80ms + 100ms); }
+.tree .node { animation: rise .5s cubic-bezier(.2, .8, .3, 1.2) .45s backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@media (hover: hover) and (pointer: fine) {
+.tree.wired .movable {
+  cursor: grab; user-select: none;
+  transition: translate .6s cubic-bezier(.34, 1.56, .64, 1), scale .45s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s;
+}
+.tree.wired .movable:hover { box-shadow: 0 6px 20px rgb(0 0 0 / .10); }
+.tree.wired .word.movable:hover { box-shadow: none; }
+.tree.wired .movable.dragging {
+  cursor: grabbing; z-index: 2; scale: 1.05;
+  transition: scale .15s ease-out, box-shadow .2s;
+  box-shadow: 0 14px 32px rgb(0 0 0 / .2);
+}
+}
+/* A dragged part paints above the definition box (the list is its own stacking context). */
+.glosses:has(.dragging) { z-index: 2; }
+.tree-hint { position: absolute !important; right: 12px; bottom: 6px; margin: 0; font-size: .72rem; color: var(--muted); opacity: .8; pointer-events: none; z-index: 0 !important; }
+.tree:not(.wired) .tree-hint { display: none; }
+@media not ((hover: hover) and (pointer: fine)) { .tree-hint { display: none; } }
 .tree > :not(svg) { position: relative; z-index: 1; }
 
 .word { margin: 0; font: 500 clamp(2.3rem, 8vw, 4rem)/1.1 var(--serif); letter-spacing: .01em; word-break: break-word; }
