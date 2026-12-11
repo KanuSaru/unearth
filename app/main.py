@@ -21,6 +21,7 @@ from app.cache import TTLCache
 from app.config import settings
 from app.etymology import Etymologist, EtymologyError, WordAnalysis, WordRequest
 from app.rate_limit import check_rate_limit, daily_budget
+from app.spelling import Speller
 from app.text import detect_language, tokenize
 from app.wiktionary import Lookup, Wiktionary
 from app.wiktionary_analysis import WiktionaryAnalyst
@@ -54,6 +55,7 @@ async def lifespan(app: FastAPI):
         fallbacks=settings.claude_fallbacks,
     )
     app.state.analyst = WiktionaryAnalyst(app.state.wiktionary)
+    app.state.speller = Speller(app.state.wiktionary)
     app.state.claude_paused_until = 0.0  # auto mode: Wiktionary only until then, after a Claude failure
     app.state.results = TTLCache(settings.cache_max_entries, settings.cache_ttl_seconds)
     log.info("Analyzer: %s", settings.analyzer)
@@ -77,10 +79,17 @@ class Source(BaseModel):
     url: str
 
 
+class Suggestion(BaseModel):
+    word: str
+    language: Literal["en", "es"]
+
+
 class WordResult(WordAnalysis):
     language: Literal["en", "es"]
     sources: list[Source]
     engine: Engine  # who wrote the breakdown: Claude, or the Wiktionary templates alone
+    corrected_from: str | None = None  # the word as typed, when it was misspelt and corrected
+    suggestion: Suggestion | None = None  # a likelier word in the reader's language (arbol -> árbol)
 
 
 class TokenOut(BaseModel):
@@ -97,6 +106,7 @@ class AnalyzeResponse(BaseModel):
     truncated: bool  # more words than max_words: the rest were not analysed
     max_words: int
     missing: list[str]  # analysed words Claude gave no answer for
+    corrections: dict[str, str] = {}  # misspelt word as typed -> the word analysed instead
 
 
 def _result(analysis: WordAnalysis, lookup: Lookup, engine: Engine) -> WordResult:
@@ -175,6 +185,27 @@ async def analyze(body: AnalyzeRequest, request: Request) -> AnalyzeResponse:
     results: TTLCache = request.app.state.results
 
     lookups = await wiktionary.lookup_many(keys, lang, fallback=body.ui)
+
+    # Misspelt words (accion, presidnete) are analysed as the word meant (acción,
+    # presidente); a real word of the other language (arbol) only gets a suggestion.
+    speller: Speller = request.app.state.speller
+    capitalised = [t.key for i, t in enumerate(tokens) if t.analyzed and i > 0 and t.text[:1].isupper()]
+    names = frozenset(capitalised) - {t.key for t in tokens if not t.text[:1].isupper()}
+    found = await speller.correct(lookups, lang, body.ui, names)
+    suggestions = {typed: Suggestion(word=c.word, language=c.lang) for typed, c in found.items() if not c.sure}
+    found = {typed: c for typed, c in found.items() if c.sure}
+    corrections = {typed: c.word for typed, c in found.items()}
+    for word_lang in {c.lang for c in found.values()}:
+        fixed = [c.word for c in found.values() if c.lang == word_lang]
+        lookups.update(await wiktionary.lookup_many(fixed, word_lang, fallback=body.ui))
+    # The forms typed for each corrected word, unless it was also typed right.
+    typed_as: dict[str, list[str]] = {}
+    for typed, fixed in corrections.items():
+        if fixed not in keys:
+            typed_as.setdefault(fixed, []).append(typed)
+    if corrections:
+        keys = list(dict.fromkeys(corrections.get(k, k) for k in keys))
+        tokens = [replace(t, key=corrections[t.key]) if t.key in corrections else t for t in tokens]
     words: dict[str, WordResult] = {}
     pending: list[WordRequest] = []
     for key in keys:
@@ -205,7 +236,13 @@ async def analyze(body: AnalyzeRequest, request: Request) -> AnalyzeResponse:
         text=text,
         language=lang or (languages.pop() if len(languages) == 1 else None),
         tokens=[TokenOut(text=t.text, analyzed=t.analyzed, key=t.key) for t in tokens],
-        words=words,
+        # The correction is added on the way out, not cached: the same card answers
+        # whoever types the word right.
+        words={
+            k: r.model_copy(update={"corrected_from": ", ".join(typed_as[k]) if k in typed_as else None, "suggestion": suggestions.get(k)})
+            for k, r in words.items()
+        },
+        corrections=corrections,
         truncated=truncated,
         max_words=settings.max_words,
         missing=[k for k in keys if k not in words],
@@ -214,6 +251,16 @@ async def analyze(body: AnalyzeRequest, request: Request) -> AnalyzeResponse:
 
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
+    return FileResponse(STATIC / "index.html")
+
+
+@app.get("/w/{query:path}", include_in_schema=False)
+def word_page(query: str) -> FileResponse:
+    """/w/árbol or /w/el presidente: the same page, which reads the words from its address.
+
+    Meant for launchers (Raycast, Alfred, ueli) and browser keyword searches:
+    https://etymon.erickdonado.com/w/{query}
+    """
     return FileResponse(STATIC / "index.html")
 
 

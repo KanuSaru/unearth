@@ -6,15 +6,26 @@
 
 Etymon breaks English and Spanish words into their etymological parts (prefixes, roots, suffixes, inflectional endings) and explains what each part meant, so that anyone can understand a word through its origin. Type a word or a whole sentence in the search bar; every content word gets a card with:
 
-- the word split into coloured parts, each with its source language, original form and meaning;
-- the literal sense of the parts read together (*presidente*: "the one who sits in front");
-- the current meaning and how the literal sense led to it;
+- the word drawn as a tree: each coloured part bracketed and wired to its original form, source language and meaning, and all of them to the word's literal sense (*presidente*: "the one who sits in front") and current meaning;
+- how the literal sense led to the current meaning;
 - the chain of forms from the oldest attested one to today's word;
 - links to the Wiktionary entries it is based on, and a warning when part of the analysis is not backed by them.
+
+Misspelt words are corrected before the analysis, and the card says so ("Showing results for *acción* · you typed ~~accion~~"): a missing or misplaced accent or ñ (*accion*, *nino*), a page Wiktionary marks as a misspelling (*unbeleivable*), or another slip of one or two letters (*presidnete*). A word that is right in the other language is analysed as typed, with a link to the likelier word (*arbol* with Detect and the Spanish interface: "Did you mean *árbol*?").
 
 It is meant for classrooms and academic work: answers cite their sources, say how confident they are, and can be copied as plain text.
 
 It works without Claude too. With no credentials or credits, the breakdown is read straight from Wiktionary's etymology templates (see [Without Claude](#without-claude)); Claude adds the literal reading in prose and the explanation of how the meaning changed.
+
+## Links and launchers
+
+Every search has its own address, `/w/<words>`, which can be shared or built by a launcher:
+
+```
+https://etymon.erickdonado.com/w/{query}
+```
+
+Use it as a Raycast *Quicklink*, an Alfred *Web Search* or a ueli *Web search engine*, or as a browser keyword search. Spaces may be sent as `%20` or `+`; add `?lang=es` or `?lang=en` to skip language detection. Links in the older `/?q=<words>` form still work.
 
 ## How it works
 
@@ -24,6 +35,7 @@ browser ──POST /api/analyze──▶ FastAPI
                                  ├─ Wiktionary (MediaWiki Action API, wikitext, ≤50 pages per request)
                                  │    English Wiktionary for every word; inflected forms followed to their lemma
                                  │    Spanish Wiktionary as well for Spanish words
+                                 ├─ misspelt words corrected (app/spelling.py)
                                  └─ Claude (one call per request, structured JSON output)
                                       reads the etymology templates and writes the breakdown
                                     or, without Claude: the templates parsed in Python
@@ -32,8 +44,9 @@ browser ──POST /api/analyze──▶ FastAPI
 
 1. **Words.** The text is split into words; articles, prepositions and other function words are shown but not analysed. With *Detect*, the language comes from Spanish-only letters and function words, or, for a lone word, from which language has a Wiktionary entry (both: the interface language wins).
 2. **Sources.** The app fetches the words' pages as wikitext, up to 50 per request, so a sentence costs at most three requests, and the analysis without Claude up to two more for the pages of the words' parts. It keeps the etymology and definition lines of the right language and drops pronunciation, quotations and translations. A form such as *corriendo* points to its lemma *correr*, whose page is fetched instead.
-3. **Analysis.** Claude receives every word with its excerpts in one request and answers with JSON validated against a Pydantic schema (`app/etymology.py`). The prompt asks it to base the analysis on the excerpts and to flag anything it adds from general knowledge (`sourced: false`, lower confidence). Without Claude, the same schema is filled from the templates (next section).
-4. **Cache.** Wiktionary pages and Claude's analyses are kept in memory for a week, so a repeated word costs nothing. An analysis made while Wiktionary was failing is not cached, and neither are Wiktionary-only ones, which are rebuilt from the cached pages so that Claude takes over as soon as it answers.
+3. **Spelling.** A word with no entry of its own (or whose only entry says "misspelling of" or "obsolete spelling of") is replaced by the word meant (`app/spelling.py`): the word its page points to; else the same word with one accent or ñ added or moved, every variant checked in one batched request; else Wiktionary's fuzzy title search, keeping only results one letter away (two in words of eight letters or more, a swap of two letters counting as one). With *Detect*, a word that only exists in the other language also tries the accents of the interface language, but only as a suggestion: a Spanish reader typing *arbol* is offered *árbol* (not an English name for a chili pepper), while *television* stays as typed. Capitalised words in mid-sentence are taken for names and never searched for near spellings, so *Pedro* doesn't become *perro*. Words found on the first try cost no request; the others cost one or two batched requests for the accents, one search each for the words still unknown (three at most), one or two to check the results, and then the usual requests for the corrected words' pages.
+4. **Analysis.** Claude receives every word with its excerpts in one request and answers with JSON validated against a Pydantic schema (`app/etymology.py`). The prompt asks it to base the analysis on the excerpts and to flag anything it adds from general knowledge (`sourced: false`, lower confidence). Without Claude, the same schema is filled from the templates (next section).
+5. **Cache.** Wiktionary pages and Claude's analyses are kept in memory for a week, so a repeated word costs nothing. An analysis made while Wiktionary was failing is not cached, and neither are Wiktionary-only ones, which are rebuilt from the cached pages so that Claude takes over as soon as it answers.
 
 ### Without Claude
 
@@ -99,7 +112,7 @@ The public address, https://etymon.erickdonado.com, goes through [render-proxy](
 ## Limits
 
 - The analysis is only as good as Wiktionary's entry and the model's (or the parser's) reading of it. Cards say when they go beyond the sources; for academic citations, check an etymological dictionary (for Spanish, the DLE and Corominas; for English, the OED or Etymonline).
-- Wiktionary covers common words well; rare, technical or very recent words may have no entry, and then the card is marked as unsourced.
+- Wiktionary covers common words well; rare, technical or very recent words may have no entry, and then the card is marked as unsourced, unless a common word one or two letters away is taken for what was meant (the card then says "you typed …").
 - Morpheme boundaries follow the modern spelling; spelling changes such as Latin *in-* + *mortalis* → *immortalis* are explained in a note.
 
 ## Credits and licence

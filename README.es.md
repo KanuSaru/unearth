@@ -6,15 +6,26 @@
 
 Etymon descompone palabras del español y del inglés en sus partes etimológicas (prefijos, raíces, sufijos, terminaciones) y explica qué significaba cada parte, para que cualquier persona entienda una palabra a partir de su origen. Escribe una palabra o una oración completa en la barra de búsqueda; cada palabra con contenido recibe una tarjeta con:
 
-- la palabra dividida en partes de colores, cada una con su lengua de origen, su forma original y su significado;
-- el sentido literal de las partes leídas juntas (*presidente*: «el que se sienta delante»);
-- el significado actual y cómo el sentido literal llevó a él;
+- la palabra dibujada como un árbol: cada parte de color, marcada con un corchete y unida a su forma original, su lengua de origen y su significado, y todas ellas al sentido literal de la palabra (*presidente*: «el que se sienta delante») y a su significado actual;
+- cómo el sentido literal llevó al significado actual;
 - la cadena de formas desde la más antigua documentada hasta la palabra de hoy;
 - enlaces a las entradas de Wiktionary en que se basa, y un aviso cuando parte del análisis no está respaldado por ellas.
+
+Las palabras mal escritas se corrigen antes del análisis y la tarjeta lo indica («Resultados para *acción* · escribiste ~~accion~~»): una tilde o eñe que falta o sobra (*accion*, *nino*), una página que Wiktionary marca como error ortográfico (*unbeleivable*) u otro desliz de una o dos letras (*presidnete*). Una palabra correcta en el otro idioma se analiza tal cual, con un enlace a la palabra más probable (*arbol* con Detectar y la interfaz en español: «¿Buscabas *árbol*?»).
 
 Está pensado para clases y trabajos académicos: las respuestas citan sus fuentes, indican su nivel de confianza y se pueden copiar como texto.
 
 También funciona sin Claude. Sin credenciales o sin créditos, el análisis se lee directamente de las plantillas de etimología de Wiktionary (ver [Sin Claude](#sin-claude)); Claude añade el sentido literal en prosa y la explicación de cómo cambió el significado.
+
+## Enlaces y lanzadores
+
+Cada búsqueda tiene su propia dirección, `/w/<palabras>`, que se puede compartir o generar desde un lanzador:
+
+```
+https://etymon.erickdonado.com/w/{query}
+```
+
+Úsala como *Quicklink* de Raycast, *Web Search* de Alfred o *Web search engine* de ueli, o como búsqueda por palabra clave del navegador. Los espacios pueden llegar como `%20` o `+`; añade `?lang=es` o `?lang=en` para no detectar el idioma. Los enlaces antiguos del tipo `/?q=<palabras>` siguen funcionando.
 
 ## Cómo funciona
 
@@ -24,6 +35,7 @@ navegador ──POST /api/analyze──▶ FastAPI
                                    ├─ Wiktionary (API de MediaWiki, wikitexto, ≤50 páginas por petición)
                                    │    Wiktionary en inglés para cada palabra; las formas flexionadas llevan a su lema
                                    │    también Wiktionary en español para las palabras en español
+                                   ├─ corrige las palabras mal escritas (app/spelling.py)
                                    └─ Claude (una llamada por consulta, salida JSON estructurada)
                                         lee las plantillas de etimología y escribe el análisis
                                       o, sin Claude: las plantillas analizadas en Python
@@ -32,8 +44,9 @@ navegador ──POST /api/analyze──▶ FastAPI
 
 1. **Palabras.** El texto se divide en palabras; artículos, preposiciones y demás palabras funcionales se muestran pero no se analizan. Con *Detectar*, el idioma se deduce de letras propias del español y de las palabras funcionales o, para una palabra sola, de qué idioma tiene entrada en Wiktionary (si ambos, gana el idioma de la interfaz).
 2. **Fuentes.** La app pide las páginas como wikitexto, hasta 50 por petición, así que una oración cuesta como mucho tres peticiones, y el análisis sin Claude hasta dos más para las páginas de las partes de las palabras. Conserva las líneas de etimología y definición del idioma correcto y descarta pronunciación, citas y traducciones. Una forma como *corriendo* remite a su lema *correr*, cuya página se pide en su lugar.
-3. **Análisis.** Claude recibe todas las palabras con sus extractos en una sola petición y responde con JSON validado contra un esquema de Pydantic (`app/etymology.py`). El prompt le pide basarse en los extractos y marcar lo que añada de conocimiento general (`sourced: false`, menor confianza). Sin Claude, el mismo esquema se rellena a partir de las plantillas (siguiente sección).
-4. **Caché.** Las páginas de Wiktionary y los análisis de Claude se guardan en memoria una semana, así que repetir una palabra no cuesta nada. Un análisis hecho mientras Wiktionary fallaba no se guarda, y tampoco los de solo Wiktionary, que se rehacen a partir de las páginas en caché para que Claude tome el relevo en cuanto responda.
+3. **Ortografía.** Una palabra sin entrada propia (o cuya única entrada dice «grafía obsoleta» o «misspelling of») se sustituye por la palabra que se quiso escribir (`app/spelling.py`): la que indica su página; si no, la misma palabra con una tilde o eñe añadida o movida, con todas las variantes comprobadas en una sola petición; si no, la búsqueda aproximada de títulos de Wiktionary, quedándose solo con resultados a una letra de distancia (dos en palabras de ocho letras o más; dos letras intercambiadas cuentan como una). Con *Detectar*, una palabra que solo existe en el otro idioma prueba también las tildes del idioma de la interfaz, pero solo como sugerencia: a quien escribe *arbol* en español se le ofrece *árbol* (y no un chile mexicano en inglés), mientras que *television* se queda como está. Las palabras con mayúscula en mitad de la frase se toman por nombres y no se buscan grafías parecidas, así que *Pedro* no se convierte en *perro*. Las palabras que se encuentran a la primera no cuestan ninguna petición; las demás cuestan una o dos peticiones agrupadas para las tildes, una búsqueda por cada palabra que siga sin aparecer (como mucho tres), una o dos para comprobar los resultados y luego las peticiones habituales para las páginas de las palabras corregidas.
+4. **Análisis.** Claude recibe todas las palabras con sus extractos en una sola petición y responde con JSON validado contra un esquema de Pydantic (`app/etymology.py`). El prompt le pide basarse en los extractos y marcar lo que añada de conocimiento general (`sourced: false`, menor confianza). Sin Claude, el mismo esquema se rellena a partir de las plantillas (siguiente sección).
+5. **Caché.** Las páginas de Wiktionary y los análisis de Claude se guardan en memoria una semana, así que repetir una palabra no cuesta nada. Un análisis hecho mientras Wiktionary fallaba no se guarda, y tampoco los de solo Wiktionary, que se rehacen a partir de las páginas en caché para que Claude tome el relevo en cuanto responda.
 
 ### Sin Claude
 
@@ -99,7 +112,7 @@ La dirección pública, https://etymon.erickdonado.com, pasa por [render-proxy](
 ## Límites
 
 - El análisis vale lo que valgan la entrada de Wiktionary y la lectura que el modelo (o el analizador) hace de ella. Las tarjetas avisan cuando van más allá de las fuentes; para citas académicas, consulta un diccionario etimológico (para el español, el DLE y Corominas; para el inglés, el OED o Etymonline).
-- Wiktionary cubre bien las palabras comunes; las raras, técnicas o muy recientes pueden no tener entrada, y entonces la tarjeta se marca como no respaldada.
+- Wiktionary cubre bien las palabras comunes; las raras, técnicas o muy recientes pueden no tener entrada, y entonces la tarjeta se marca como no respaldada, salvo que una palabra común a una o dos letras de distancia se tome por la que se quiso escribir (la tarjeta dice entonces «escribiste …»).
 - Los límites entre morfemas siguen la ortografía moderna; cambios como el latín *in-* + *mortalis* → *immortalis* se explican en una nota.
 
 ## Créditos y licencia

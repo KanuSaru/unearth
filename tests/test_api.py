@@ -16,6 +16,17 @@ from tests.conftest import make_analysis
 PAGES = {"president": wt.PRESIDENT, "corriendo": wt.CORRIENDO, "correr": wt.CORRER_EN, "animal": wt.ANIMAL}
 
 
+def wiki(pages):
+    """A MediaWiki API mock: the given pages, and no fuzzy-search matches."""
+
+    def respond(request):
+        if request.url.params.get("action") == "opensearch":
+            return httpx.Response(200, json=[request.url.params["search"], [], [], []])
+        return httpx.Response(200, json=wt.query_response({t: pages(t) for t in request.url.params["titles"].split("|")}))
+
+    return respond
+
+
 @pytest.fixture
 def client(fake_claude, monkeypatch):
     fake, messages = fake_claude
@@ -23,12 +34,8 @@ def client(fake_claude, monkeypatch):
     daily_budget.reset()
     monkeypatch.setattr(settings, "analyzer", "claude")  # the auto and wiktionary modes have tests of their own
     with respx.mock(assert_all_called=False) as router:
-        router.en = router.get(f"https://{EN_SITE}/w/api.php").mock(
-            side_effect=lambda r: httpx.Response(200, json=wt.query_response({t: PAGES.get(t) for t in r.url.params["titles"].split("|")}))
-        )
-        router.get(f"https://{ES_SITE}/w/api.php").mock(
-            side_effect=lambda r: httpx.Response(200, json=wt.query_response({t: wt.CORRER_ES if t == "correr" else None for t in r.url.params["titles"].split("|")}))
-        )
+        router.en = router.get(f"https://{EN_SITE}/w/api.php").mock(side_effect=wiki(PAGES.get))
+        router.get(f"https://{ES_SITE}/w/api.php").mock(side_effect=wiki(lambda t: wt.CORRER_ES if t == "correr" else None))
         router.route(host="testserver").pass_through()
         with TestClient(app) as test_client:
             app.state.etymologist = Etymologist(fake, "claude-opus-5-5")
@@ -215,3 +222,42 @@ def test_auto_fills_words_claude_left_out_from_wiktionary(client, monkeypatch):
     data = client.post("/api/analyze", json={"text": "president animal", "lang": "en"}).json()
     assert data["words"]["president"]["engine"] == "claude"
     assert data["words"]["animal"]["engine"] == "wiktionary" and data["missing"] == []
+
+
+def test_a_misspelt_word_is_analysed_as_the_word_meant(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "wiktionary")
+    monkeypatch.setitem(PAGES, "presidente", wt.PRESIDENTE_EN)
+    monkeypatch.setitem(PAGES, "presidir", wt.PRESIDIR_EN)
+    monkeypatch.setitem(PAGES, "presidnete", "==Spanish==\n===Noun===\n# {{misspelling of|es|presidente}}\n")
+    data = client.post("/api/analyze", json={"text": "el presidnete", "lang": "es", "ui": "es"}).json()
+    assert data["corrections"] == {"presidnete": "presidente"}
+    assert data["tokens"][1] == {"text": "presidnete", "analyzed": True, "key": "presidente"}
+    word = data["words"]["presidente"]
+    assert word["corrected_from"] == "presidnete" and [p["segment"] for p in word["parts"]] == ["presid", "ente"]
+    # Typed right, the same word carries no correction.
+    assert client.post("/api/analyze", json={"text": "presidente", "lang": "es"}).json()["words"]["presidente"]["corrected_from"] is None
+
+
+@pytest.mark.parametrize("path", ["/w/árbol", "/w/el%20presidente", "/w/a/b"])
+def test_word_addresses_serve_the_page(client, path):
+    page = client.get(path)
+    assert page.status_code == 200 and 'id="q"' in page.text
+
+
+def test_a_word_typed_both_ways_is_not_marked_as_corrected(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "wiktionary")
+    monkeypatch.setitem(PAGES, "presidente", wt.PRESIDENTE_EN)
+    monkeypatch.setitem(PAGES, "presidnete", "==Spanish==\n===Noun===\n# {{misspelling of|es|presidente}}\n")
+    data = client.post("/api/analyze", json={"text": "presidnete presidente", "lang": "es"}).json()
+    assert data["corrections"] == {"presidnete": "presidente"}
+    assert list(data["words"]) == ["presidente"] and data["words"]["presidente"]["corrected_from"] is None
+
+
+def test_a_word_of_the_other_language_is_analysed_as_typed_with_a_suggestion(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "wiktionary")
+    monkeypatch.setitem(PAGES, "arbol", "==English==\n===Etymology===\nFrom chile de arbol.\n\n===Noun===\n# A chili pepper.\n")
+    monkeypatch.setitem(PAGES, "árbol", "==Spanish==\n===Etymology===\n{{inh|es|la|arbor}}\n\n===Noun===\n# tree\n")
+    data = client.post("/api/analyze", json={"text": "arbol", "lang": "auto", "ui": "es"}).json()
+    assert data["corrections"] == {}
+    word = data["words"]["arbol"]
+    assert word["language"] == "en" and word["suggestion"] == {"word": "árbol", "language": "es"}

@@ -227,7 +227,7 @@ class Wiktionary:
         self._max_wait = max_wait  # longest Retry-After worth waiting for
 
     async def _query(self, site: str, titles: list[str]) -> dict | None:
-        """One ``action=query`` call; None when it fails."""
+        """One ``action=query`` call for the pages' wikitext; None when it fails."""
         params = {
             "action": "query",
             "format": "json",
@@ -238,6 +238,25 @@ class Wiktionary:
             "redirects": "1",
             "titles": "|".join(titles),
         }
+        data = await self._api(site, params)
+        return data.get("query", {}) if isinstance(data, dict) else None
+
+    async def search(self, site: str, text: str, limit: int = 8) -> list[str] | None:
+        """Page titles close to ``text`` (Wiktionary's fuzzy title search, which forgives
+        a typo or two: presidnete → presidente); None when the request fails."""
+        cached = self._cache.get(("search", site, text))
+        if cached is not None:
+            return cached
+        params = {"action": "opensearch", "format": "json", "search": text, "profile": "fuzzy", "limit": str(limit), "namespace": "0"}
+        data = await self._api(site, params)
+        if not isinstance(data, list) or len(data) < 2 or not isinstance(data[1], list):
+            return None
+        titles = [t for t in data[1] if isinstance(t, str)]
+        self._cache.set(("search", site, text), titles)
+        return titles
+
+    async def _api(self, site: str, params: dict[str, str]) -> dict | list | None:
+        """One MediaWiki API call, retried briefly when throttled; None when it fails."""
         for attempt in range(RETRIES + 1):
             try:
                 response = await self._http.get(f"https://{site}/w/api.php", params=params)
@@ -249,7 +268,7 @@ class Wiktionary:
                     log.warning("Wiktionary %s throttled the request (Retry-After %s)", site, delay)
                     return None
                 response.raise_for_status()
-                return response.json().get("query", {})
+                return response.json()
             except (httpx.HTTPError, ValueError) as exc:
                 log.warning("Wiktionary request to %s failed: %s", site, exc)
                 return None
