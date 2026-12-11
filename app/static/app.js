@@ -8,12 +8,16 @@ const STRINGS = {
     home: "Inicio", interfaceLanguage: "Idioma de la interfaz", wordLanguage: "Idioma de la palabra",
     inputLabel: "Palabra u oración", placeholder: "Escribe una palabra u oración…", analyze: "Analizar",
     auto: "Detectar", spanish: "Español", english: "Inglés", tryLabel: "Prueba:", legend: "Leyenda",
-    footer: 'Etimologías de <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es">CC BY-SA 4.0</a>), estructuradas con Claude cuando está disponible. Para citar en un trabajo académico, verifica en un diccionario etimológico.',
+    footer: 'Etimologías de <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es">CC BY-SA 4.0</a>), estructuradas con IA (Claude o Gemini) cuando está disponible. Para citar en un trabajo académico, verifica en un diccionario etimológico.',
     kinds: { prefix: "Prefijo", root: "Raíz", suffix: "Sufijo", ending: "Terminación", infix: "Infijo", interfix: "Interfijo", combining_form: "Elemento compositivo" },
     loading: "Consultando Wiktionary y analizando…", done: (n) => n === 1 ? "1 palabra analizada." : `${n} palabras analizadas.`,
     literal: "Sentido literal", meaning: "Significado actual", explanation: "Cómo llegó a significarlo", history: "Historia",
-    etymology: "Etimología según Wiktionary", engine: { claude: "Claude + Wiktionary", wiktionary: "Solo Wiktionary" },
-    engineTitle: { claude: "Desglose redactado por Claude a partir de Wiktionary", wiktionary: "Desglose leído directamente de las plantillas de Wiktionary, sin IA" },
+    etymology: "Etimología según Wiktionary", engine: { claude: "Claude + Wiktionary", gemini: "Gemini + Wiktionary", wiktionary: "Solo Wiktionary" },
+    engineTitle: {
+      claude: "Desglose redactado por Claude a partir de Wiktionary",
+      gemini: "Desglose redactado por Gemini (Google) a partir de Wiktionary",
+      wiktionary: "Desglose leído directamente de las plantillas de Wiktionary, sin IA",
+    },
     from: "del", lemma: "Forma base", langEs: "español", langEn: "inglés", literally: "literalmente",
     correctedTo: "Resultados para", correctedFrom: "escribiste", didYouMean: "¿Buscabas",
     corrections: (list) => `Se corrigió: ${list}.`,
@@ -38,12 +42,16 @@ const STRINGS = {
     home: "Home", interfaceLanguage: "Interface language", wordLanguage: "Word language",
     inputLabel: "Word or sentence", placeholder: "Type a word or a sentence…", analyze: "Analyze",
     auto: "Detect", spanish: "Spanish", english: "English", tryLabel: "Try:", legend: "Legend",
-    footer: 'Etymologies from <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), structured with Claude when it is available. Before citing in academic work, check an etymological dictionary.',
+    footer: 'Etymologies from <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), structured with AI (Claude or Gemini) when available. Before citing in academic work, check an etymological dictionary.',
     kinds: { prefix: "Prefix", root: "Root", suffix: "Suffix", ending: "Ending", infix: "Infix", interfix: "Interfix", combining_form: "Combining form" },
     loading: "Reading Wiktionary and analyzing…", done: (n) => n === 1 ? "1 word analyzed." : `${n} words analyzed.`,
     literal: "Literal sense", meaning: "Current meaning", explanation: "How it came to mean this", history: "History",
-    etymology: "Etymology according to Wiktionary", engine: { claude: "Claude + Wiktionary", wiktionary: "Wiktionary only" },
-    engineTitle: { claude: "Breakdown written by Claude from Wiktionary", wiktionary: "Breakdown read straight from Wiktionary's templates, without AI" },
+    etymology: "Etymology according to Wiktionary", engine: { claude: "Claude + Wiktionary", gemini: "Gemini + Wiktionary", wiktionary: "Wiktionary only" },
+    engineTitle: {
+      claude: "Breakdown written by Claude from Wiktionary",
+      gemini: "Breakdown written by Gemini (Google) from Wiktionary",
+      wiktionary: "Breakdown read straight from Wiktionary's templates, without AI",
+    },
     from: "from", lemma: "Base form", langEs: "Spanish", langEn: "English", literally: "literally",
     correctedTo: "Showing results for", correctedFrom: "you typed", didYouMean: "Did you mean",
     corrections: (list) => `Corrected: ${list}.`,
@@ -212,10 +220,9 @@ function card(w) {
         "div",
         { class: "badges" },
         h("span", { class: "badge" }, langName),
-        // Confidence is the model's own judgement; a breakdown read from the templates says where it comes from instead.
-        wiktionaryOnly
-          ? h("span", { class: "badge engine", title: s.engineTitle.wiktionary }, s.engine.wiktionary)
-          : h("span", { class: `badge ${w.confidence}` }, s.confidence[w.confidence])
+        // Who wrote it, and for a model its own confidence (a breakdown read from the templates has none).
+        h("span", { class: "badge engine", title: s.engineTitle[w.engine] }, s.engine[w.engine] || w.engine),
+        wiktionaryOnly ? null : h("span", { class: `badge ${w.confidence}` }, s.confidence[w.confidence])
       )
     ),
     // The word, each part bracketed and wired to what it meant, and all of them to what the word means now.

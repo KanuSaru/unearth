@@ -15,12 +15,14 @@ class Settings(BaseSettings):
     environment: Literal["development", "production", "test"] = "development"
 
     # --- Analysis ---
-    # "auto": Claude when it answers, else the breakdown read from Wiktionary's
-    # templates alone. "claude": Claude only, its errors reported to the user.
-    # "wiktionary": never call Claude (no credentials or credits needed).
-    analyzer: Literal["auto", "claude", "wiktionary"] = "auto"
-    # auto: after Claude fails (no credentials or credits, an outage), how long to
-    # answer from Wiktionary alone before trying Claude again.
+    # "auto": Claude when it answers, else Gemini (when GEMINI_API_KEY is set),
+    # else the breakdown read from Wiktionary's templates alone.
+    # "claude" / "gemini": that model only, its errors reported to the user.
+    # "wiktionary": never call a model (no keys or credits needed).
+    analyzer: Literal["auto", "claude", "gemini", "wiktionary"] = "auto"
+    # auto: after a model fails for lack of credentials or credits or an outage,
+    # how long to skip it (Claude and Gemini alike). A rate-limited model is
+    # skipped only for the wait its API asks for, or a minute.
     claude_retry_seconds: int = Field(600, ge=0)
 
     # --- Claude ---
@@ -34,6 +36,15 @@ class Settings(BaseSettings):
     # Opt-in server-side retry on another model when a request is declined.
     # Only some models support it: set to false for a model that doesn't.
     claude_fallbacks: bool = True
+
+    # --- Gemini (Google; its API has a free tier) ---
+    # A key from https://aistudio.google.com (Get API key). Unset: Gemini is not used.
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.8-flash"
+    # "low", "medium" or "high"; empty: the model's default (medium on Flash).
+    gemini_thinking_level: Literal["", "low", "medium", "high"] = ""
+    gemini_max_tokens: int = Field(16000, ge=1024)
+    gemini_timeout_seconds: float = 90.0
 
     # --- Wiktionary ---
     # Wikimedia asks API clients to identify themselves; add a contact URL or
@@ -51,7 +62,8 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_requests: int = 20  # analyses per IP...
     rate_limit_window_seconds: int = 600  # ...per window
-    # Cost guard: Claude calls per UTC day, for the whole server. 0 = no cap.
+    # Cost and quota guard: requests sent to a model (Claude, then Gemini if it fails)
+    # per UTC day, for the whole server. 0 = no cap.
     daily_llm_calls: int = Field(500, ge=0)
     # Analyses per IP in any 24 hours, so one client can't spend everyone's budget.
     daily_requests_per_ip: int = Field(100, ge=1)

@@ -93,11 +93,15 @@ Return one entry per word, in the order received, with "word" copied exactly."""
 
 
 class EtymologyError(Exception):
-    """Claude could not produce an analysis."""
+    """The model (Claude or Gemini) could not produce an analysis.
 
-    def __init__(self, code: str) -> None:
+    ``code``: busy (rate limited), unavailable (no key or credits, an outage),
+    refused (declined or blocked), incomplete (cut off or malformed)."""
+
+    def __init__(self, code: str, retry_after: float | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.retry_after = retry_after  # seconds the provider asked to wait, when it said
 
 
 @dataclass
@@ -121,6 +125,20 @@ def build_prompt(words: list[WordRequest], ui: UiLang) -> str:
             blocks.append(f'<source site="{entry.site}" page="{entry.title}">\n{entry.text}\n</source>')
         blocks.append("</word>")
     return "\n".join(blocks)
+
+
+def collect(answer: Analysis, words: list[WordRequest]) -> dict[str, WordAnalysis]:
+    """The analyses of the words asked about, keyed by word; any other entry is dropped."""
+    results = {}
+    expected = {w.word for w in words}
+    for analysis in answer.words:
+        if analysis.word not in expected:
+            continue
+        joined = "".join(p.segment for p in analysis.parts).lower()
+        if analysis.parts and joined != analysis.word.lower():
+            log.info("Segments of %r spell %r", analysis.word, joined)
+        results[analysis.word] = analysis
+    return results
 
 
 class Etymologist:
@@ -191,13 +209,4 @@ class Etymologist:
             log.error("Claude answer incomplete (stop_reason=%s)", response.stop_reason)
             raise EtymologyError("incomplete")
 
-        results = {}
-        expected = {w.word for w in words}
-        for analysis in response.parsed_output.words:
-            if analysis.word not in expected:
-                continue
-            joined = "".join(p.segment for p in analysis.parts).lower()
-            if analysis.parts and joined != analysis.word.lower():
-                log.info("Segments of %r spell %r", analysis.word, joined)
-            results[analysis.word] = analysis
-        return results
+        return collect(response.parsed_output, words)

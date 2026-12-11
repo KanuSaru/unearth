@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from app.cache import TTLCache
 from app.config import settings
 from app.etymology import Etymologist, EtymologyError, WordAnalysis, WordRequest
+from app.gemini import GeminiEtymologist
 from app.rate_limit import check_rate_limit, daily_budget
 from app.spelling import Speller
 from app.text import detect_language, tokenize
@@ -32,7 +33,8 @@ log = logging.getLogger("etymon")
 
 STATIC = Path(__file__).parent / "static"
 
-Engine = Literal["claude", "wiktionary"]
+Engine = Literal["claude", "gemini", "wiktionary"]
+Model = Literal["claude", "gemini"]
 
 
 @asynccontextmanager
@@ -56,12 +58,28 @@ async def lifespan(app: FastAPI):
     )
     app.state.analyst = WiktionaryAnalyst(app.state.wiktionary)
     app.state.speller = Speller(app.state.wiktionary)
-    app.state.claude_paused_until = 0.0  # auto mode: Wiktionary only until then, after a Claude failure
+    gemini_key = settings.gemini_api_key
+    gemini_http = httpx.AsyncClient(timeout=settings.gemini_timeout_seconds) if gemini_key else None
+    app.state.gemini = (
+        GeminiEtymologist(
+            gemini_http,
+            gemini_key.get_secret_value(),
+            model=settings.gemini_model,
+            thinking_level=settings.gemini_thinking_level,
+            max_tokens=settings.gemini_max_tokens,
+        )
+        if gemini_http
+        else None
+    )
+    # auto mode: a model that failed (no credits, an outage) is skipped until then.
+    app.state.paused_until = {"claude": 0.0, "gemini": 0.0}
     app.state.results = TTLCache(settings.cache_max_entries, settings.cache_ttl_seconds)
-    log.info("Analyzer: %s", settings.analyzer)
+    log.info("Analyzer: %s (Gemini %s)", settings.analyzer, settings.gemini_model if gemini_http else "off")
     yield
     await http.aclose()
     await claude.close()
+    if gemini_http:
+        await gemini_http.aclose()
 
 
 app = FastAPI(title="Etymon", version="0.1.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None)
@@ -87,7 +105,7 @@ class Suggestion(BaseModel):
 class WordResult(WordAnalysis):
     language: Literal["en", "es"]
     sources: list[Source]
-    engine: Engine  # who wrote the breakdown: Claude, or the Wiktionary templates alone
+    engine: Engine  # who wrote the breakdown: Claude, Gemini, or the Wiktionary templates alone
     corrected_from: str | None = None  # the word as typed, when it was misspelt and corrected
     suggestion: Suggestion | None = None  # a likelier word in the reader's language (arbol -> árbol)
 
@@ -120,13 +138,14 @@ def _result(analysis: WordAnalysis, lookup: Lookup, engine: Engine) -> WordResul
 async def _analyze_pending(
     app: FastAPI, pending: list[WordRequest], ui: Literal["en", "es"]
 ) -> dict[str, tuple[WordAnalysis, Engine]]:
-    """Each word's analysis and who wrote it: Claude or, when ANALYZER allows and
-    Claude can't give one, the Wiktionary templates alone.
+    """Each word's analysis and who wrote it.
 
-    In auto mode a Claude failure that will likely repeat (no credentials or
-    credits, an outage, rate limits) sends every request to Wiktionary alone
-    for CLAUDE_RETRY_SECONDS, so users don't wait for a call that will fail.
-    Words Claude leaves out of an answer are filled from Wiktionary too.
+    ANALYZER=claude or gemini: that model, its errors reported to the user.
+    ANALYZER=auto: Claude, then Gemini (when it has a key), then the Wiktionary
+    templates alone. A failure that will likely repeat (no credentials or
+    credits, an outage, a used-up quota) skips that model for
+    CLAUDE_RETRY_SECONDS, so users don't wait for a call that will fail.
+    Words a model leaves out of its answer are filled from Wiktionary.
     """
     mode = settings.analyzer
     analyst: WiktionaryAnalyst = app.state.analyst
@@ -134,27 +153,45 @@ async def _analyze_pending(
     async def from_wiktionary(words: list[WordRequest]) -> dict[str, tuple[WordAnalysis, Engine]]:
         return {k: (a, "wiktionary") for k, a in (await analyst.analyze(words, ui)).items()}
 
-    if mode == "wiktionary" or (mode == "auto" and time.monotonic() < app.state.claude_paused_until):
+    strict = mode in ("claude", "gemini")
+    if mode == "gemini" and app.state.gemini is None:
+        log.error("ANALYZER=gemini but GEMINI_API_KEY is not set")
+        raise HTTPException(503, "unavailable")
+    candidates: list[tuple[Model, Etymologist | GeminiEtymologist]] = []
+    if mode in ("auto", "claude"):
+        candidates.append(("claude", app.state.etymologist))
+    if mode in ("auto", "gemini") and app.state.gemini is not None:
+        candidates.append(("gemini", app.state.gemini))
+    now = time.monotonic()
+    models = [(name, model) for name, model in candidates if strict or now >= app.state.paused_until[name]]
+    if not models:
         return await from_wiktionary(pending)
     if not daily_budget.take(settings.daily_llm_calls):
-        if mode == "claude":
+        if strict:
             raise HTTPException(503, "daily_limit")
         return await from_wiktionary(pending)
-    etymologist: Etymologist = app.state.etymologist
-    try:
-        analyses = await etymologist.analyze(pending, ui)
-    except EtymologyError as exc:
-        if mode == "claude":
-            raise HTTPException(503 if exc.code in ("busy", "unavailable") else 502, exc.code) from exc
-        if exc.code in ("busy", "unavailable"):
-            app.state.claude_paused_until = time.monotonic() + settings.claude_retry_seconds
-            log.warning("Claude unavailable (%s): Wiktionary only for %d s", exc.code, settings.claude_retry_seconds)
-        return await from_wiktionary(pending)
-    out: dict[str, tuple[WordAnalysis, Engine]] = {k: (a, "claude") for k, a in analyses.items()}
-    omitted = [p for p in pending if p.word not in analyses]
-    if omitted and mode == "auto":
-        out.update(await from_wiktionary(omitted))
-    return out
+
+    for name, model in models:
+        try:
+            analyses = await model.analyze(pending, ui)
+        except EtymologyError as exc:
+            if strict:
+                raise HTTPException(503 if exc.code in ("busy", "unavailable") else 502, exc.code) from exc
+            if exc.code in ("busy", "unavailable"):
+                # A rate limit passes soon (the wait the provider gave, else a minute);
+                # no credits or an outage, not before CLAUDE_RETRY_SECONDS.
+                pause = settings.claude_retry_seconds
+                if exc.code == "busy":
+                    pause = min(pause, exc.retry_after if exc.retry_after is not None else 60)
+                app.state.paused_until[name] = time.monotonic() + pause
+                log.warning("%s unavailable (%s): skipped for %d s", name, exc.code, pause)
+            continue
+        out: dict[str, tuple[WordAnalysis, Engine]] = {k: (a, name) for k, a in analyses.items()}
+        omitted = [p for p in pending if p.word not in analyses]
+        if omitted and not strict:
+            out.update(await from_wiktionary(omitted))
+        return out
+    return await from_wiktionary(pending)
 
 
 @app.get("/health")
@@ -224,11 +261,12 @@ async def analyze(body: AnalyzeRequest, request: Request) -> AnalyzeResponse:
             analysis, engine = analyses[item.word]
             result = _result(analysis, lookups[item.word], engine)
             words[item.word] = result
-            # Claude's answers are cached, non-words too (so junk input can't cost a
-            # call each time), but not one made while Wiktionary was failing.
-            # Wiktionary-only answers are cheap to rebuild from the cached pages and
-            # are not kept, so Claude takes over as soon as it answers again.
-            if engine == "claude" and lookups[item.word].complete:
+            # A model's answers (Claude's or Gemini's) are cached, non-words too (so
+            # junk input can't cost a call each time), but not one made while
+            # Wiktionary was failing. Wiktionary-only answers are cheap to rebuild
+            # from the cached pages and are not kept, so a model takes over as soon
+            # as one answers again.
+            if engine != "wiktionary" and lookups[item.word].complete:
                 results.set((item.word, item.lang, body.ui), result)
 
     languages = {lookups[k].lang for k in keys}

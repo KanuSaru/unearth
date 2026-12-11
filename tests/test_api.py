@@ -6,7 +6,7 @@ import respx
 from fastapi.testclient import TestClient
 
 from app.config import settings
-from app.etymology import Etymologist
+from app.etymology import Etymologist, EtymologyError
 from app.main import app
 from app.rate_limit import daily_budget, limiter
 from app.wiktionary import EN_SITE, ES_SITE
@@ -39,6 +39,8 @@ def client(fake_claude, monkeypatch):
         router.route(host="testserver").pass_through()
         with TestClient(app) as test_client:
             app.state.etymologist = Etymologist(fake, "claude-opus-5-5")
+            app.state.gemini = None  # whatever a local .env says; Gemini tests set their own
+            app.state.paused_until = {"claude": 0.0, "gemini": 0.0}
             test_client.messages = messages
             test_client.router = router
             yield test_client
@@ -186,7 +188,7 @@ def test_auto_falls_back_to_wiktionary_and_rests_claude(client, monkeypatch):
     assert len(client.messages.calls) == 1  # Claude is rested after the failure
 
     # Once the pause is over and Claude answers, it takes over: the fallback was not cached.
-    app.state.claude_paused_until = time.monotonic() - 1
+    app.state.paused_until["claude"] = time.monotonic() - 1
     client.messages.stop_reason = "end_turn"
     third = client.post("/api/analyze", json=body).json()
     assert third["words"]["president"]["engine"] == "claude" and len(client.messages.calls) == 2
@@ -261,3 +263,81 @@ def test_a_word_of_the_other_language_is_analysed_as_typed_with_a_suggestion(cli
     assert data["corrections"] == {}
     word = data["words"]["arbol"]
     assert word["language"] == "en" and word["suggestion"] == {"word": "árbol", "language": "es"}
+
+
+class FakeGemini:
+    """Stands in for GeminiEtymologist: records calls, answers or fails as told."""
+
+    def __init__(self, error: str | None = None) -> None:
+        self.calls = 0
+        self.error = error
+
+    async def analyze(self, words, ui):
+        self.calls += 1
+        if self.error:
+            raise EtymologyError(self.error)
+        return {w.word: make_analysis(w.word) for w in words}
+
+
+def test_auto_tries_gemini_when_claude_fails_and_rests_claude(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.stop_reason = NO_CREDENTIALS
+    app.state.gemini = gemini = FakeGemini()
+    body = {"text": "president", "lang": "en", "ui": "en"}
+    assert client.post("/api/analyze", json=body).json()["words"]["president"]["engine"] == "gemini"
+    assert len(client.messages.calls) == 1 and gemini.calls == 1
+    # Gemini's answer is cached, and Claude is skipped while it rests.
+    client.post("/api/analyze", json=body)
+    data = client.post("/api/analyze", json={"text": "animal", "lang": "en", "ui": "en"}).json()
+    assert data["words"]["animal"]["engine"] == "gemini"
+    assert len(client.messages.calls) == 1 and gemini.calls == 2
+
+
+def test_auto_falls_back_to_wiktionary_when_both_models_fail(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.stop_reason = NO_CREDENTIALS
+    app.state.gemini = FakeGemini("busy")
+    data = client.post("/api/analyze", json={"text": "president", "lang": "en", "ui": "en"}).json()
+    assert data["words"]["president"]["engine"] == "wiktionary"
+    assert app.state.paused_until["claude"] > time.monotonic() and app.state.paused_until["gemini"] > time.monotonic()
+
+
+def test_a_gemini_refusal_falls_back_without_resting_it(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.stop_reason = NO_CREDENTIALS
+    app.state.gemini = FakeGemini("refused")
+    assert client.post("/api/analyze", json={"text": "president", "lang": "en"}).json()["words"]["president"]["engine"] == "wiktionary"
+    assert app.state.paused_until["gemini"] == 0.0
+
+
+def test_gemini_mode_uses_only_gemini_and_reports_its_errors(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "gemini")
+    response = client.post("/api/analyze", json={"text": "president", "lang": "en"})
+    assert response.status_code == 503 and response.json()["detail"] == "unavailable"  # no key set
+    app.state.gemini = FakeGemini()
+    assert client.post("/api/analyze", json={"text": "president", "lang": "en"}).json()["words"]["president"]["engine"] == "gemini"
+    assert client.messages.calls == []
+    app.state.gemini = FakeGemini("busy")
+    response = client.post("/api/analyze", json={"text": "animal", "lang": "en"})
+    assert response.status_code == 503 and response.json()["detail"] == "busy"
+
+
+def test_a_rate_limited_model_is_skipped_briefly_and_a_dead_one_for_longer(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.stop_reason = NO_CREDENTIALS
+    gemini = app.state.gemini = FakeGemini("busy")
+    client.post("/api/analyze", json={"text": "president", "lang": "en"})
+    now = time.monotonic()
+    assert app.state.paused_until["claude"] - now > 500  # no credentials: CLAUDE_RETRY_SECONDS
+    assert 0 < app.state.paused_until["gemini"] - now <= 60  # rate limited: a minute
+    # Once the pause is over, Gemini is tried again; Claude stays skipped.
+    app.state.paused_until["gemini"] = now - 1
+    gemini.error = None
+    assert client.post("/api/analyze", json={"text": "animal", "lang": "en"}).json()["words"]["animal"]["engine"] == "gemini"
+    assert len(client.messages.calls) == 1
+
+
+def test_claude_mode_never_calls_gemini(client, monkeypatch):
+    app.state.gemini = gemini = FakeGemini()
+    client.post("/api/analyze", json={"text": "president", "lang": "en"})
+    assert gemini.calls == 0 and len(client.messages.calls) == 1

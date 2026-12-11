@@ -15,7 +15,7 @@ Misspelt words are corrected before the analysis, and the card says so ("Showing
 
 It is meant for classrooms and academic work: answers cite their sources, say how confident they are, and can be copied as plain text.
 
-It works without Claude too. With no credentials or credits, the breakdown is read straight from Wiktionary's etymology templates (see [Without Claude](#without-claude)); Claude adds the literal reading in prose and the explanation of how the meaning changed.
+It works without Claude too: with a free Gemini API key, Google's Gemini writes the same breakdown; with neither, it is read straight from Wiktionary's etymology templates (see [Without Claude](#without-claude)). A model adds the literal reading in prose and the explanation of how the meaning changed.
 
 ## Links and launchers
 
@@ -36,7 +36,7 @@ browser ──POST /api/analyze──▶ FastAPI
                                  │    English Wiktionary for every word; inflected forms followed to their lemma
                                  │    Spanish Wiktionary as well for Spanish words
                                  ├─ misspelt words corrected (app/spelling.py)
-                                 └─ Claude (one call per request, structured JSON output)
+                                 └─ Claude, else Gemini (one call per request, two if Claude fails; structured JSON output)
                                       reads the etymology templates and writes the breakdown
                                     or, without Claude: the templates parsed in Python
                                       (app/wikitemplates.py, app/wiktionary_analysis.py)
@@ -45,18 +45,21 @@ browser ──POST /api/analyze──▶ FastAPI
 1. **Words.** The text is split into words; articles, prepositions and other function words are shown but not analysed. With *Detect*, the language comes from Spanish-only letters and function words, or, for a lone word, from which language has a Wiktionary entry (both: the interface language wins).
 2. **Sources.** The app fetches the words' pages as wikitext, up to 50 per request, so a sentence costs at most three requests, and the analysis without Claude up to two more for the pages of the words' parts. It keeps the etymology and definition lines of the right language and drops pronunciation, quotations and translations. A form such as *corriendo* points to its lemma *correr*, whose page is fetched instead.
 3. **Spelling.** A word with no entry of its own (or whose only entry says "misspelling of" or "obsolete spelling of") is replaced by the word meant (`app/spelling.py`): the word its page points to; else the same word with one accent or ñ added or moved, every variant checked in one batched request; else Wiktionary's fuzzy title search, keeping only results one letter away (two in words of eight letters or more, a swap of two letters counting as one). With *Detect*, a word that only exists in the other language also tries the accents of the interface language, but only as a suggestion: a Spanish reader typing *arbol* is offered *árbol* (not an English name for a chili pepper), while *television* stays as typed. Capitalised words in mid-sentence are taken for names and never searched for near spellings, so *Pedro* doesn't become *perro*. Words found on the first try cost no request; the others cost one or two batched requests for the accents, one search each for the words still unknown (three at most), one or two to check the results, and then the usual requests for the corrected words' pages.
-4. **Analysis.** Claude receives every word with its excerpts in one request and answers with JSON validated against a Pydantic schema (`app/etymology.py`). The prompt asks it to base the analysis on the excerpts and to flag anything it adds from general knowledge (`sourced: false`, lower confidence). Without Claude, the same schema is filled from the templates (next section).
-5. **Cache.** Wiktionary pages and Claude's analyses are kept in memory for a week, so a repeated word costs nothing. An analysis made while Wiktionary was failing is not cached, and neither are Wiktionary-only ones, which are rebuilt from the cached pages so that Claude takes over as soon as it answers.
+4. **Analysis.** Claude (or Gemini, `app/gemini.py`, with the same prompt and schema) receives every word with its excerpts in one request and answers with JSON validated against a Pydantic schema (`app/etymology.py`). The prompt asks it to base the analysis on the excerpts and to flag anything it adds from general knowledge (`sourced: false`, lower confidence). Without either, the same schema is filled from the templates (next section).
+5. **Cache.** Wiktionary pages and the models' analyses are kept in memory for a week, so a repeated word costs nothing. An analysis made while Wiktionary was failing is not cached, and neither are Wiktionary-only ones, which are rebuilt from the cached pages so that a model takes over as soon as one answers.
 
 ### Without Claude
 
 `ANALYZER` picks who writes the breakdown:
 
-- `auto` (default): Claude when it answers. When it can't (no credentials, no credits, an outage, the daily cap reached), the answer comes from Wiktionary alone, and after a failure that will likely repeat Claude is left alone for `CLAUDE_RETRY_SECONDS`.
-- `wiktionary`: never call Claude. Needs no Anthropic account and costs nothing.
+- `auto` (default): Claude when it answers, else Gemini when `GEMINI_API_KEY` is set, else Wiktionary alone. A model with no credentials or credits, or one that is down, is skipped for `CLAUDE_RETRY_SECONDS`; one that is rate limited, for the wait its API asks for (a minute when it doesn't say); once the daily cap is reached, answers come from Wiktionary alone.
+- `gemini`: Gemini only; its errors are shown to the user.
 - `claude`: Claude only; its errors are shown to the user.
+- `wiktionary`: never call a model. Needs no account and costs nothing.
 
-Without Claude, `app/wiktionary_analysis.py` reads the templates of each entry:
+**Gemini for free.** Create a key at [Google AI Studio](https://aistudio.google.com) (*Get API key*) and set `GEMINI_API_KEY`; the default model is `gemini-3.8-flash`, which has a free tier. The free tier has per-minute and per-day limits (see your project's limits in AI Studio); when they run out, Gemini answers 429, the app skips it for a while and answers from Wiktionary meanwhile. On the free tier Google may use the prompts to improve its products: here they are only the words searched and public Wiktionary text.
+
+With no model, `app/wiktionary_analysis.py` reads the templates of each entry:
 
 - **parts** from `{{af}}`, `{{suffix}}`, `{{prefix}}`, `{{confix}}`, the compact `{{ety|es|...|:af|presidir|-ente}}` or Spanish Wiktionary's `{{etimología|prefijo|anti|constitucional}}`, cut so that they spell the word (*presidir* + *-ente* → *presid* + *ente*; *corriendo* → *corr* + *iendo*, from its lemma *correr*). Each part's origin and meaning come from its own page: *bio-* → Ancient Greek *βίος*, "life";
 - **history** from the chain of `{{inh}}`, `{{der}}`, `{{bor}}`, `{{lbor}}`… and `<ety:...>` modifiers, oldest first. Alternatives the entry only suggests ("probably…", "also could have originated from…") are left out;
@@ -89,23 +92,26 @@ Every setting is an environment variable (or a line in `.env`); see `app/config.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ANALYZER` | `auto` | `auto` (Claude, else Wiktionary only), `claude` or `wiktionary` (see [Without Claude](#without-claude)) |
-| `CLAUDE_RETRY_SECONDS` | `600` | `auto`: how long to answer from Wiktionary alone after Claude fails |
+| `ANALYZER` | `auto` | `auto` (Claude, else Gemini, else Wiktionary only), `claude`, `gemini` or `wiktionary` (see [Without Claude](#without-claude)) |
+| `CLAUDE_RETRY_SECONDS` | `600` | `auto`: how long to skip a model (Claude or Gemini) after it fails |
 | `ANTHROPIC_API_KEY` | – | Claude credentials (or an `ant auth login` profile); optional |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Model used for the analysis |
 | `CLAUDE_EFFORT` | `medium` | Thinking effort: `low` is faster and cheaper, `high` more thorough |
 | `CLAUDE_FALLBACKS` | `true` | Retry declined requests on Anthropic's recommended fallback model |
+| `GEMINI_API_KEY` | – | Google AI Studio key; unset, Gemini is not used |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini model used for the analysis |
+| `GEMINI_THINKING_LEVEL` | model default | `low`, `medium` or `high` |
 | `WIKTIONARY_USER_AGENT` | `etymon/0.1 (educational etymology tool)` | **Add a contact URL or email for a deployment**: Wikimedia allows 200 requests a minute to identified clients and 10 to the rest |
 | `MAX_WORDS` | `8` | Content words analysed per request |
 | `MAX_INPUT_CHARS` | `200` | Longest accepted input |
 | `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | `20` / `600` | Analyses per IP per window |
 | `DAILY_REQUESTS_PER_IP` | `100` | Analyses per IP in any 24 hours |
-| `DAILY_LLM_CALLS` | `500` | Claude calls per UTC day for the whole server (0 = no cap) |
+| `DAILY_LLM_CALLS` | `500` | Requests sent to a model (Claude, then Gemini if it fails) per UTC day for the whole server (0 = no cap) |
 | `TRUSTED_PROXY_HOPS` | `1` in production, else `0` | Proxies in front of the app, to read the client IP |
 
 ## Deploy
 
-`render.yaml` is a Render Blueprint for the Docker image on the free plan. It asks for `ANTHROPIC_API_KEY` and `WIKTIONARY_USER_AGENT` on the first deploy; leave the key empty to run on Wiktionary alone. Rate limits and caches live in memory, which suits the single instance it runs.
+`render.yaml` is a Render Blueprint for the Docker image on the free plan. It asks for `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `WIKTIONARY_USER_AGENT` on the first deploy; leave a key empty to do without that model, or both to run on Wiktionary alone. Rate limits and caches live in memory, which suits the single instance it runs.
 
 The public address, https://etymon.erickdonado.com, goes through [render-proxy](https://github.com/KanuSaru/render-proxy), a Cloudflare Worker that puts the visitor's IP in `X-Forwarded-For`; Render then appends the Worker's own. That is why `render.yaml` sets `TRUSTED_PROXY_HOPS=2`: with 1, every visitor would share the Worker's rate limit.
 
