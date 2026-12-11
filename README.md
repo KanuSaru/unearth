@@ -1,10 +1,10 @@
-# Etymon
+# Unearth
 
-[![tests](https://github.com/KanuSaru/etymon/actions/workflows/tests.yml/badge.svg)](https://github.com/KanuSaru/etymon/actions/workflows/tests.yml)
+[![tests](https://github.com/KanuSaru/unearth/actions/workflows/tests.yml/badge.svg)](https://github.com/KanuSaru/unearth/actions/workflows/tests.yml)
 
 *Read in [Spanish](README.es.md).*
 
-Etymon breaks English and Spanish words into their etymological parts (prefixes, roots, suffixes, inflectional endings) and explains what each part meant, so that anyone can understand a word through its origin. Type a word or a whole sentence in the search bar; every content word gets a card with:
+Unearth breaks English and Spanish words into their etymological parts (prefixes, roots, suffixes, inflectional endings) and explains what each part meant, so that anyone can understand a word through its origin. The name is its own first example, drawn on the home page: *unearth* = *un-* ("undo, take out of") + *earth*, literally "take out of the earth". Type a word or a whole sentence in the search bar; every content word gets a card with:
 
 - the word drawn as a tree: each coloured part bracketed and wired to its original form, source language and meaning, and all of them to the word's literal sense (*presidente*: "the one who sits in front") and current meaning. With a mouse or trackpad, when the parts fit in one row, the boxes can be dragged around and the wires follow (double-click puts one back);
 - how the literal sense led to the current meaning;
@@ -22,10 +22,20 @@ It works without Claude too: with a free Gemini API key, Google's Gemini writes 
 Every search has its own address, `/w/<words>`, which can be shared or built by a launcher:
 
 ```
-https://etymon.erickdonado.com/w/{query}
+https://unearth.erickdonado.com/w/{query}
 ```
 
-Use it as a Raycast *Quicklink*, an Alfred *Web Search* or a ueli *Web search engine*, or as a browser keyword search. Spaces may be sent as `%20` or `+`; add `?lang=es` or `?lang=en` to skip language detection. Links in the older `/?q=<words>` form still work.
+Use it as a Raycast *Quicklink*, an Alfred *Web Search* or a ueli *Web search engine*, or as a browser keyword search. Spaces may be sent as `%20` or `+`; add `?lang=es` or `?lang=en` to skip language detection. Links in the older `/?q=<words>` form still work. Browsers that support OpenSearch offer to add the site as a search engine.
+
+## Search engines and AI assistants
+
+Crawlers, AI ones especially, read the HTML as served and run no script, so the server writes the page in full:
+
+- **Word pages for crawlers**: `/w/<words>` comes with a plain summary of each word (definition, parts with their origin, literal sense, history and sources), read from the cache or from Wiktionary alone, never from a model. The page waits for it 3 seconds at most, and goes without it (uncached) when that runs out or two pages are already being built; the script swaps it for the interactive cards either way. A page that finds no word is marked `noindex`.
+- **Head**: per-page title and description (*philosophy: etymology and meaning*, *philosophy = philo + sophy…*), a canonical address, `hreflang` alternates (`?ui=es` and `?ui=en` are the Spanish and English pages; the plain address follows the browser's `Accept-Language` and is the `x-default`), Open Graph and Twitter cards with `/static/og.png`, and JSON-LD: `WebSite` with a `SearchAction` and `WebApplication` on the home page, a `DefinedTerm` per word on word pages.
+- **Crawler files**: `robots.txt` (AI crawlers named and allowed, `/api/` closed), `sitemap.xml` (the home page and some sample words, with language alternates), [`llms.txt`](https://llmstxt.org) (what the site is, how to link a word, the API), `opensearch.xml` and a web app manifest.
+
+`PUBLIC_URL` sets the address these files use.
 
 ## How it works
 
@@ -102,7 +112,8 @@ Every setting is an environment variable (or a line in `.env`); see `app/config.
 | `GEMINI_API_KEY` | – | Google AI Studio key; unset, Gemini is not used |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini model used for the analysis |
 | `GEMINI_THINKING_LEVEL` | `low` | `low`, `medium`, `high`, or `default` for the model's own |
-| `WIKTIONARY_USER_AGENT` | `etymon/0.1 (educational etymology tool)` | **Add a contact URL or email for a deployment**: Wikimedia allows 200 requests a minute to identified clients and 10 to the rest |
+| `PUBLIC_URL` | `https://unearth.erickdonado.com` | Public address, for canonical links, the sitemap, `llms.txt` and social cards |
+| `WIKTIONARY_USER_AGENT` | `unearth/0.1 (educational etymology tool)` | **Add a contact URL or email for a deployment**: Wikimedia allows 200 requests a minute to identified clients and 10 to the rest |
 | `MAX_WORDS` | `8` | Content words analysed per request |
 | `MAX_INPUT_CHARS` | `200` | Longest accepted input |
 | `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | `20` / `600` | Analyses per IP per window |
@@ -114,7 +125,7 @@ Every setting is an environment variable (or a line in `.env`); see `app/config.
 
 `render.yaml` is a Render Blueprint for the Docker image on the free plan. It asks for `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `WIKTIONARY_USER_AGENT` on the first deploy; leave a key empty to do without that model, or both to run on Wiktionary alone. Rate limits and caches live in memory, which suits the single instance it runs.
 
-The public address, https://etymon.erickdonado.com, goes through [render-proxy](https://github.com/KanuSaru/render-proxy), a Cloudflare Worker that puts the visitor's IP in `X-Forwarded-For`; Render then appends the Worker's own. That is why `render.yaml` sets `TRUSTED_PROXY_HOPS=2`: with 1, every visitor would share the Worker's rate limit.
+The public address, https://unearth.erickdonado.com, goes through [render-proxy](https://github.com/KanuSaru/render-proxy), a Cloudflare Worker that puts the visitor's IP in `X-Forwarded-For`; Render then appends the Worker's own. That is why `render.yaml` sets `TRUSTED_PROXY_HOPS=2`: with 1, every visitor would share the Worker's rate limit. The project's first address, etymon.erickdonado.com, redirects there.
 
 ## Limits
 

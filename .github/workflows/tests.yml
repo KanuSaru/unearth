@@ -24,11 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: docker build -t etymon .
+      - run: docker build -t unearth .
       - name: Start the image and check the health route and the page
         run: |
-          docker run -d --name etymon -p 8000:8000 -e ANTHROPIC_API_KEY=unused etymon
+          docker run -d --name unearth -p 8000:8000 -e ANTHROPIC_API_KEY=unused unearth
           for i in $(seq 1 20); do curl --fail --silent http://localhost:8000/health && break; sleep 1; done
           curl --fail --silent http://localhost:8000/ | grep -q 'id="q"'
       - if: failure()
-        run: docker logs etymon
+        run: docker logs unearth

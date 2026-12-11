@@ -1,0 +1,140 @@
+"""What crawlers and link previews read: the server-written page and the crawler files."""
+
+import asyncio
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from app import main, seo
+from app.config import settings
+from tests.test_api import client  # noqa: F401  (the fixture, with Wiktionary mocked)
+
+
+def jsonld(html: str) -> dict:
+    return json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html).group(1))
+
+
+def test_the_landing_page_is_written_in_the_readers_language(client):
+    es = client.get("/", headers={"accept-language": "es-CO,es;q=0.9"}).text
+    en = client.get("/", headers={"accept-language": "en-US,en;q=0.9"}).text
+    assert '<html lang="es">' in es and "Desentierra" in es and "{{" not in es
+    assert '<html lang="en">' in en and "Unearth what words mean" in en and "{{" not in en
+    assert client.get("/?ui=en", headers={"accept-language": "es"}).text.count('<html lang="en">') == 1
+
+
+def test_the_landing_page_shows_the_name_as_a_tree(client):
+    page = client.get("/?ui=en").text
+    assert re.search(r'<h1 class="word"[^>]*><span class="seg"[^>]*>un</span><span class="seg"[^>]*>earth</span></h1>', page)
+    assert "eorþe" in page and "take out of the earth" in page
+
+
+def test_head_tags(client):
+    page = client.get("/?ui=en").text
+    base = settings.public_url
+    assert f'<link rel="canonical" href="{base}/?ui=en">' in page
+    assert f'<link rel="alternate" hreflang="es" href="{base}/?ui=es">' in page
+    assert f'<link rel="alternate" hreflang="x-default" href="{base}/">' in page
+    assert f'<meta property="og:image" content="{base}/static/og.png">' in page
+    assert 'name="twitter:card" content="summary_large_image"' in page
+    data = jsonld(page)
+    site = next(n for n in data["@graph"] if n["@type"] == "WebSite")
+    assert site["potentialAction"]["target"]["urlTemplate"] == f"{base}/w/{{search_term_string}}"
+
+
+def test_a_word_page_carries_its_breakdown_without_the_script(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    page = client.get("/w/president?ui=en")
+    assert page.status_code == 200
+    html = page.text
+    assert "<title>president: etymology and meaning | Unearth</title>" in html
+    assert '<article class="card prerender" lang="en">' in html and "<h2>president</h2>" in html
+    assert "Wiktionary" in html and 'class="intro"' not in html
+    assert f'<link rel="canonical" href="{settings.public_url}/w/president?ui=en">' in html
+    term = jsonld(html)["@graph"][0]
+    assert term["@type"] == "DefinedTerm" and term["name"] == "president"
+
+
+def test_word_pages_never_ask_a_model(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.get("/w/president")
+    assert client.messages.calls == []
+
+
+def test_a_word_page_with_no_word_is_not_indexed(client):
+    html = client.get("/w/xqzzt").text
+    assert 'content="noindex, follow"' in html and "<article" not in html
+
+
+def test_the_query_is_escaped(client):
+    html = client.get("/w/%3Cscript%3Ealert(1)%3C%2Fscript%3E").text
+    assert "<script>alert(1)" not in html
+
+
+def test_the_plain_search_form_redirects_to_the_word_address(client):
+    response = client.get("/w/?q=árbol viejo", follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/w/%C3%A1rbol%20viejo"
+    assert client.get("/w/?q=", follow_redirects=False).headers["location"] == "/"
+
+
+def test_crawler_files(client):
+    base = settings.public_url
+    robots = client.get("/robots.txt").text
+    assert "User-agent: GPTBot" in robots and "User-agent: ClaudeBot" in robots and "Disallow: /api/" in robots
+    assert f"Sitemap: {base}/sitemap.xml" in robots
+    sitemap = client.get("/sitemap.xml")
+    assert sitemap.headers["content-type"].startswith("application/xml")
+    assert f"<loc>{base}/w/unearth</loc>" in sitemap.text and 'hreflang="en"' in sitemap.text
+    llms = client.get("/llms.txt").text
+    assert llms.startswith("# Unearth") and f"{base}/w/" in llms
+    assert "{searchTerms}" in client.get("/opensearch.xml").text
+    manifest = client.get("/manifest.webmanifest").json()
+    assert manifest["short_name"] == "Unearth"
+    for path in ("/static/og.png", "/static/icon.svg", "/static/icon-512.png", "/static/apple-touch-icon.png"):
+        assert client.get(path).status_code == 200, path
+
+
+@pytest.mark.parametrize(
+    ("requested", "accept", "expected"),
+    [("en", "es", "en"), (None, "en-GB,en;q=0.8", "en"), (None, "fr-FR,es;q=0.5", "es"), (None, None, "es"), ("xx", "en", "en")],
+)
+def test_pick_ui(requested, accept, expected):
+    assert seo.pick_ui(requested, accept) == expected
+
+
+def test_the_plain_address_is_its_own_canonical(client):
+    page = client.get("/", headers={"accept-language": "en"}).text
+    assert f'<link rel="canonical" href="{settings.public_url}/">' in page
+
+
+def test_a_word_page_without_its_summary_is_still_indexed_and_not_cached(client, monkeypatch):
+    async def slow(*args, **kwargs):
+        await asyncio.sleep(1)
+        return {}
+
+    monkeypatch.setattr(main, "PRERENDER_SECONDS", 0.05)
+    monkeypatch.setattr(client.app.state.analyst, "analyze", slow)
+    response = client.get("/w/president?ui=en")
+    assert 'content="noindex' not in response.text and "<article" not in response.text
+    assert "<title>president: etymology and meaning | Unearth</title>" in response.text
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_placeholders_in_the_query_stay_text(client):
+    html = client.get("/w/%7B%7Bprerender%7D%7D%20%7B%7Bhead%7D%7D").text
+    assert html.count("<title>") == 1 and "{{prerender}}" in html
+
+
+def test_server_strings_match_the_script():
+    script = (Path(main.__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
+    # The strings the script rewrites in place (data-i18n…), plus the page title.
+    shared = set(re.findall(r'data-i18n(?:-html|-aria|-placeholder)?="(\w+)"', seo.TEMPLATE + seo._intro("en"))) | {"title"}
+    assert len(shared) > 15
+    for ui, strings in seo.TEXT.items():
+        block = script[script.index(f"  {ui}: {{"):]
+        for key, value in strings.items():
+            if key not in shared:
+                continue
+            found = re.search(rf"(?<![\w.]){key}: (['\"])(.*?)\1[,\n]", block)
+            assert found and found.group(2) == value, (ui, key)

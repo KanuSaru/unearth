@@ -1,10 +1,10 @@
-# Etymon
+# Unearth
 
-[![tests](https://github.com/KanuSaru/etymon/actions/workflows/tests.yml/badge.svg)](https://github.com/KanuSaru/etymon/actions/workflows/tests.yml)
+[![tests](https://github.com/KanuSaru/unearth/actions/workflows/tests.yml/badge.svg)](https://github.com/KanuSaru/unearth/actions/workflows/tests.yml)
 
 *Leer en [inglés](README.md).*
 
-Etymon descompone palabras del español y del inglés en sus partes etimológicas (prefijos, raíces, sufijos, terminaciones) y explica qué significaba cada parte, para que cualquier persona entienda una palabra a partir de su origen. Escribe una palabra o una oración completa en la barra de búsqueda; cada palabra con contenido recibe una tarjeta con:
+Unearth descompone palabras del español y del inglés en sus partes etimológicas (prefijos, raíces, sufijos, terminaciones) y explica qué significaba cada parte, para que cualquier persona entienda una palabra a partir de su origen. El nombre es su propio primer ejemplo, dibujado en la portada: *unearth* («desenterrar», en inglés) = *un-* («deshacer, sacar de») + *earth* («tierra»), literalmente «sacar de la tierra». Escribe una palabra o una oración completa en la barra de búsqueda; cada palabra con contenido recibe una tarjeta con:
 
 - la palabra dibujada como un árbol: cada parte de color, marcada con un corchete y unida a su forma original, su lengua de origen y su significado, y todas ellas al sentido literal de la palabra (*presidente*: «el que se sienta delante») y a su significado actual. Con ratón o trackpad, cuando las partes caben en una fila, los cuadros se pueden arrastrar y las líneas los siguen (doble clic para devolver uno a su sitio);
 - cómo el sentido literal llevó al significado actual;
@@ -22,10 +22,20 @@ También funciona sin Claude: con una clave gratuita de la API de Gemini, Gemini
 Cada búsqueda tiene su propia dirección, `/w/<palabras>`, que se puede compartir o generar desde un lanzador:
 
 ```
-https://etymon.erickdonado.com/w/{query}
+https://unearth.erickdonado.com/w/{query}
 ```
 
-Úsala como *Quicklink* de Raycast, *Web Search* de Alfred o *Web search engine* de ueli, o como búsqueda por palabra clave del navegador. Los espacios pueden llegar como `%20` o `+`; añade `?lang=es` o `?lang=en` para no detectar el idioma. Los enlaces antiguos del tipo `/?q=<palabras>` siguen funcionando.
+Úsala como *Quicklink* de Raycast, *Web Search* de Alfred o *Web search engine* de ueli, o como búsqueda por palabra clave del navegador. Los espacios pueden llegar como `%20` o `+`; añade `?lang=es` o `?lang=en` para no detectar el idioma. Los enlaces antiguos del tipo `/?q=<palabras>` siguen funcionando. Los navegadores compatibles con OpenSearch ofrecen añadir el sitio como buscador.
+
+## Buscadores y asistentes de IA
+
+Los rastreadores, sobre todo los de IA, leen el HTML tal como llega y no ejecutan scripts, así que el servidor escribe la página completa:
+
+- **Páginas de palabras para rastreadores**: `/w/<palabras>` llega con un resumen en texto de cada palabra (definición, partes con su origen, sentido literal, historia y fuentes), sacado de la caché o solo de Wiktionary, nunca de un modelo. La página lo espera 3 segundos como mucho y sale sin él (y sin caché) si se acaba ese tiempo o ya se están preparando otras dos; en cualquier caso el script lo sustituye por las tarjetas interactivas. Una página que no encuentra ninguna palabra se marca `noindex`.
+- **Cabecera**: título y descripción propios de cada página (*filosofía: etimología y significado*, *filosofía = filo + sofía…*), dirección canónica, alternativas `hreflang` (`?ui=es` y `?ui=en` son las páginas en español y en inglés; la dirección simple sigue el `Accept-Language` del navegador y es la `x-default`), tarjetas de Open Graph y Twitter con `/static/og.png`, y JSON-LD: `WebSite` con `SearchAction` y `WebApplication` en la portada, un `DefinedTerm` por palabra en las páginas de palabras.
+- **Archivos para rastreadores**: `robots.txt` (los rastreadores de IA nombrados y admitidos, `/api/` cerrado), `sitemap.xml` (la portada y algunas palabras de muestra, con sus alternativas de idioma), [`llms.txt`](https://llmstxt.org) (qué es el sitio, cómo enlazar una palabra, la API), `opensearch.xml` y un manifiesto de app web.
+
+`PUBLIC_URL` fija la dirección que usan estos archivos.
 
 ## Cómo funciona
 
@@ -102,7 +112,8 @@ Cada ajuste es una variable de entorno (o una línea en `.env`); ver `app/config
 | `GEMINI_API_KEY` | – | Clave de Google AI Studio; sin ella, no se usa Gemini |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | Modelo de Gemini usado para el análisis |
 | `GEMINI_THINKING_LEVEL` | `low` | `low`, `medium`, `high` o `default` para el del propio modelo |
-| `WIKTIONARY_USER_AGENT` | `etymon/0.1 (educational etymology tool)` | **Añade una URL o un correo de contacto al desplegar**: Wikimedia permite 200 peticiones por minuto a clientes identificados y 10 al resto |
+| `PUBLIC_URL` | `https://unearth.erickdonado.com` | Dirección pública, para las direcciones canónicas, el sitemap, `llms.txt` y las tarjetas para redes |
+| `WIKTIONARY_USER_AGENT` | `unearth/0.1 (educational etymology tool)` | **Añade una URL o un correo de contacto al desplegar**: Wikimedia permite 200 peticiones por minuto a clientes identificados y 10 al resto |
 | `MAX_WORDS` | `8` | Palabras con contenido analizadas por consulta |
 | `MAX_INPUT_CHARS` | `200` | Longitud máxima del texto |
 | `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | `20` / `600` | Análisis por IP en cada ventana |
@@ -114,7 +125,7 @@ Cada ajuste es una variable de entorno (o una línea en `.env`); ver `app/config
 
 `render.yaml` es un Blueprint de Render para la imagen Docker en el plan gratuito. Pide `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` y `WIKTIONARY_USER_AGENT` en el primer despliegue; deja una clave vacía para prescindir de ese modelo, o las dos para funcionar solo con Wiktionary. Los límites y las cachés viven en memoria, lo que basta para la única instancia que corre.
 
-La dirección pública, https://etymon.erickdonado.com, pasa por [render-proxy](https://github.com/KanuSaru/render-proxy), un Cloudflare Worker que pone la IP del visitante en `X-Forwarded-For`; Render añade después la del propio Worker. Por eso `render.yaml` fija `TRUSTED_PROXY_HOPS=2`: con 1, todos los visitantes compartirían el límite del Worker.
+La dirección pública, https://unearth.erickdonado.com, pasa por [render-proxy](https://github.com/KanuSaru/render-proxy), un Cloudflare Worker que pone la IP del visitante en `X-Forwarded-For`; Render añade después la del propio Worker. Por eso `render.yaml` fija `TRUSTED_PROXY_HOPS=2`: con 1, todos los visitantes compartirían el límite del Worker. La primera dirección del proyecto, etymon.erickdonado.com, redirige allí.
 
 ## Límites
 

@@ -1,6 +1,6 @@
-# Image for Etymon.
-#   docker build -t etymon .
-#   docker run -p 8000:8000 -e ANTHROPIC_API_KEY=... etymon
+# Image for Unearth.
+#   docker build -t unearth .
+#   docker run -p 8000:8000 -e ANTHROPIC_API_KEY=... unearth
 
 FROM python:3.12-slim
 

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#b4532a"/>
+  <text x="32" y="36" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="600" text-anchor="middle" fill="#fff">un</text>
+  <path d="M14 44 h36" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M32 44 v6 M32 50 q-5 2 -8 6 M32 50 q5 2 8 6 M32 47 q-9 1 -13 4 M32 47 q9 1 13 4" stroke="#f6d2bf" stroke-width="2" fill="none" stroke-linecap="round"/>
+</svg>

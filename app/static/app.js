@@ -3,12 +3,16 @@
 // --- Interface text, in both languages ---------------------------------
 const STRINGS = {
   es: {
-    title: "Etymon — el sentido de las palabras por su origen",
-    tagline: "Descubre el sentido de las palabras a partir de su origen.",
+    title: "Unearth — etimología de palabras en español e inglés",
+    wordTitle: (words) => `${words}: etimología y significado | Unearth`,
+    tagline: "Desentierra el sentido de las palabras a partir de su origen.",
     home: "Inicio", interfaceLanguage: "Idioma de la interfaz", wordLanguage: "Idioma de la palabra",
     inputLabel: "Palabra u oración", placeholder: "Escribe una palabra u oración…", analyze: "Analizar",
     auto: "Detectar", spanish: "Español", english: "Inglés", tryLabel: "Prueba:", legend: "Leyenda",
     footer: 'Etimologías de <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es">CC BY-SA 4.0</a>), estructuradas con IA (Claude o Gemini) cuando está disponible. Para citar en un trabajo académico, verifica en un diccionario etimológico.',
+    introLabel: "Qué significa unearth", prefix: "Prefijo", root: "Raíz", introOldEnglish: "inglés antiguo",
+    introPrefix: "deshacer, sacar de", introRoot: "tierra, suelo", introLiteral: "literalmente «sacar de la tierra»",
+    introDef: "Desenterrar; sacar a la luz lo que estaba oculto. Eso hace esta página con las palabras: desentierra sus raíces.",
     kinds: { prefix: "Prefijo", root: "Raíz", suffix: "Sufijo", ending: "Terminación", infix: "Infijo", interfix: "Interfijo", combining_form: "Elemento compositivo" },
     loading: "Consultando Wiktionary y analizando…", improving: "La IA está redactando la explicación; mientras, lo que dice Wiktionary…", done: (n) => n === 1 ? "1 palabra analizada." : `${n} palabras analizadas.`,
     literal: "Sentido literal", meaning: "Significado actual", explanation: "Cómo llegó a significarlo", history: "Historia",
@@ -37,12 +41,16 @@ const STRINGS = {
     },
   },
   en: {
-    title: "Etymon — what words mean, from where they come from",
-    tagline: "Discover what words mean through where they come from.",
+    title: "Unearth — the etymology of English and Spanish words",
+    wordTitle: (words) => `${words}: etymology and meaning | Unearth`,
+    tagline: "Unearth what words mean from where they come from.",
     home: "Home", interfaceLanguage: "Interface language", wordLanguage: "Word language",
     inputLabel: "Word or sentence", placeholder: "Type a word or a sentence…", analyze: "Analyze",
     auto: "Detect", spanish: "Spanish", english: "English", tryLabel: "Try:", legend: "Legend",
     footer: 'Etymologies from <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), structured with AI (Claude or Gemini) when available. Before citing in academic work, check an etymological dictionary.',
+    introLabel: "What unearth means", prefix: "Prefix", root: "Root", introOldEnglish: "Old English",
+    introPrefix: "undo, take out of", introRoot: "earth, ground", introLiteral: "literally “take out of the earth”",
+    introDef: "To dig up; to bring to light what was hidden. That is what this page does with words: it digs up their roots.",
     kinds: { prefix: "Prefix", root: "Root", suffix: "Suffix", ending: "Ending", infix: "Infix", interfix: "Interfix", combining_form: "Combining form" },
     loading: "Reading Wiktionary and analyzing…", improving: "The AI is writing the explanation; meanwhile, what Wiktionary says…", done: (n) => n === 1 ? "1 word analyzed." : `${n} words analyzed.`,
     literal: "Literal sense", meaning: "Current meaning", explanation: "How it came to mean this", history: "History",
@@ -74,11 +82,22 @@ const STRINGS = {
 const KINDS = ["prefix", "root", "suffix", "ending", "interfix", "combining_form"];
 
 const state = {
-  ui: localStorage.getItem("etymon.ui") || ((navigator.language || "es").toLowerCase().startsWith("es") ? "es" : "en"),
+  ui: initialUi(),
+  uiInAddress: ["es", "en"].includes(new URLSearchParams(location.search).get("ui")), // keep ?ui= once chosen
   lang: "auto",
   last: null, // last response, analysed again when the interface language changes
   search: 0, // number of the latest search: a slower, older answer must not replace it
 };
+
+/** The interface language: ?ui= in the address, else the reader's last choice, else
+ * the one the server wrote the page in (from the browser's languages). */
+function initialUi() {
+  const fromAddress = new URLSearchParams(location.search).get("ui");
+  if (["es", "en"].includes(fromAddress)) return fromAddress;
+  const saved = localStorage.getItem("unearth.ui") || localStorage.getItem("etymon.ui");
+  if (["es", "en"].includes(saved)) return saved;
+  return document.documentElement.lang === "en" ? "en" : "es";
+}
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -104,7 +123,8 @@ const kindColor = (kind) => `--k: var(--${KINDS.includes(kind) || kind === "infi
 function applyUi() {
   const s = t();
   document.documentElement.lang = state.ui;
-  document.title = s.title;
+  const shown = state.last?.text || queryFromAddress(new URLSearchParams(location.search));
+  document.title = shown ? s.wordTitle(shown) : s.title;
   $$("[data-i18n]").forEach((el) => (el.textContent = s[el.dataset.i18n]));
   $$("[data-i18n-html]").forEach((el) => (el.innerHTML = s[el.dataset.i18nHtml])); // our own strings only
   $$("[data-i18n-placeholder]").forEach((el) => (el.placeholder = s[el.dataset.i18nPlaceholder]));
@@ -112,6 +132,18 @@ function applyUi() {
   $$(".ui-lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ui === state.ui)));
   const legend = $(".legend");
   legend.replaceChildren(...KINDS.map((k) => h("li", { style: kindColor(k) }, s.kinds[k])));
+}
+
+/** On a failed search: the skeleton goes, the server's summary of a /w/ page stays. */
+function dropPlaceholder() {
+  if (!$("#cards .prerender")) $("#cards").replaceChildren();
+}
+
+/** ?ui= once the address had it or the reader chose a language; else the plain address,
+ * which follows the browser's language (the same addresses as the server's). */
+function setUiParam(url) {
+  if (state.uiInAddress) url.searchParams.set("ui", state.ui);
+  else url.searchParams.delete("ui");
 }
 
 // --- Search ---------------------------------------------------------------
@@ -131,6 +163,7 @@ async function analyze(text) {
   const url = new URL(location.href);
   url.pathname = `/w/${encodeURIComponent(text)}`;
   url.searchParams.delete("q");
+  setUiParam(url);
   url.hash = "";
   if (state.lang === "auto") url.searchParams.delete("lang"); else url.searchParams.set("lang", state.lang);
   history.replaceState(null, "", url);
@@ -138,7 +171,8 @@ async function analyze(text) {
   document.body.classList.add("has-results");
   $("#results").hidden = false;
   $("#sentence").hidden = true;
-  $("#cards").replaceChildren(h("div", { class: "skeleton" }));
+  // The server's plain summary of a /w/ page stays up until the cards arrive.
+  if (!$("#cards .prerender")) $("#cards").replaceChildren(h("div", { class: "skeleton" }));
   setStatus(t().loading);
   const button = $(".go");
   button.disabled = true;
@@ -152,7 +186,7 @@ async function analyze(text) {
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       const code = typeof data.detail === "string" ? data.detail : "unknown";
-      $("#cards").replaceChildren();
+      dropPlaceholder();
       return setStatus(t().errors[code] || t().errors.unknown, true);
     }
     // JSON lines: maybe a quick Wiktionary-only answer, then the final one.
@@ -166,7 +200,7 @@ async function analyze(text) {
   } catch {
     if (!current()) return;
     if (!latest) {
-      $("#cards").replaceChildren();
+      dropPlaceholder();
       setStatus(t().errors.network, true);
     } else if (!latest.final) {
       // The quick answer stays when the final one never comes.
@@ -245,6 +279,7 @@ function render(data, provisional = false) {
   $("#cards").classList.toggle("provisional", provisional);
   if (provisional) $("#cards").setAttribute("aria-busy", "true");
   else $("#cards").removeAttribute("aria-busy");
+  document.title = s.wordTitle(data.text);
   const messages = [provisional ? s.improving : s.done(shown.length)];
   if (data.truncated) messages.push(s.truncated(data.max_words));
   const fixed = Object.entries(data.corrections || {});
@@ -466,6 +501,7 @@ function makeMovable(tree) {
 }
 
 const resized = new ResizeObserver((entries) => entries.forEach((e) => wire(e.target)));
+const introObserver = new ResizeObserver((entries) => entries.forEach((e) => wire(e.target)));
 
 /** Copies the analysis as plain text, for notes or a class handout. */
 async function copy(w, button) {
@@ -520,18 +556,30 @@ document.addEventListener("DOMContentLoaded", () => {
   $$(".ui-lang button").forEach((b) =>
     b.addEventListener("click", () => {
       state.ui = b.dataset.ui;
-      localStorage.setItem("etymon.ui", state.ui);
+      state.uiInAddress = true;
+      localStorage.setItem("unearth.ui", state.ui);
+      const url = new URL(location.href);
+      setUiParam(url);
+      history.replaceState(null, "", url);
       applyUi();
       // Explanations are written in the interface language, so ask again.
       if (state.last) analyze(input.value || state.last.text);
     })
   );
   $$(".example").forEach((b) =>
-    b.addEventListener("click", () => {
+    b.addEventListener("click", (e) => {
+      e.preventDefault(); // a plain link without the script
       input.value = b.textContent;
       analyze(b.textContent);
     })
   );
+  // The landing tree (the name itself) moves like any card.
+  const intro = $(".intro .tree");
+  if (intro) {
+    makeMovable(intro);
+    introObserver.observe(intro);
+    follow(intro, 1000);
+  }
   document.addEventListener("keydown", (e) => {
     if (e.key === "/" && document.activeElement !== input) {
       e.preventDefault();

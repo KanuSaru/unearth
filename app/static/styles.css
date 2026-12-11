@@ -72,11 +72,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: flex; justify-content: space-between; align-items: center;
   padding: 14px clamp(16px, 4vw, 40px);
 }
-.brand {
-  font: 600 1.15rem var(--serif); text-decoration: none; letter-spacing: .01em;
-  opacity: 0; transition: opacity .3s;
-}
-.has-results .brand { opacity: 1; }
+.brand { font: 600 1.15rem var(--serif); text-decoration: none; letter-spacing: .01em; }
 
 .ui-lang, .word-lang {
   display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--card);
@@ -92,18 +88,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
 
 .hero {
-  min-height: calc(100vh - 190px);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  text-align: center;
-  transition: min-height .45s ease;
+  text-align: center; padding-top: clamp(8px, 4vh, 40px);
 }
-.has-results .hero { min-height: 0; padding-top: 4px; }
+.has-results .hero { padding-top: 4px; }
 
-.title {
-  margin: 0; font: 500 clamp(2.8rem, 8vw, 4.4rem)/1 var(--serif); letter-spacing: -.01em;
-  transition: font-size .45s ease, margin .45s ease;
-}
-.has-results .title { font-size: 0; margin: 0; }
+/* The landing tree: the name itself, unearth = un + earth. */
+.intro { margin: clamp(18px, 4vh, 40px) auto 0; max-width: 760px; }
+.intro .word { font-size: clamp(3rem, 12vw, 5.6rem); }
+.has-results .intro { display: none; }
+
 .tagline { margin: 12px 0 28px; color: var(--muted); font: italic 1.1rem var(--serif); }
 .has-results .tagline { display: none; }
 
@@ -126,6 +120,7 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(
 .options { margin-top: 16px; }
 .examples { margin: 18px 0 0; color: var(--muted); font-size: .9rem; }
 .example {
+  display: inline-block; text-decoration: none;
   border: 1px dashed var(--line); background: none; border-radius: 999px; padding: 2px 12px; margin: 4px 2px;
   font-family: var(--serif); color: var(--ink);
 }

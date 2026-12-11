@@ -47,10 +47,14 @@ class Settings(BaseSettings):
     gemini_max_tokens: int = Field(16000, ge=1024)
     gemini_timeout_seconds: float = 90.0
 
+    # --- Public address ---
+    # Where the site is served, for canonical links, the sitemap and social cards.
+    public_url: str = "https://unearth.erickdonado.com"
+
     # --- Wiktionary ---
     # Wikimedia asks API clients to identify themselves; add a contact URL or
     # email for a public deployment (https://meta.wikimedia.org/wiki/User-Agent_policy).
-    wiktionary_user_agent: str = "etymon/0.1 (educational etymology tool)"
+    wiktionary_user_agent: str = "unearth/0.1 (educational etymology tool)"
     wiktionary_timeout_seconds: float = 10.0
     # Characters of each Wiktionary extract passed to Claude.
     source_max_chars: int = Field(4000, ge=500)

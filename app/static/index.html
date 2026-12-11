@@ -1,61 +1,66 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Etymon — el sentido de las palabras por su origen</title>
-  <meta name="description" content="Descompone palabras en español e inglés en prefijos, raíces y sufijos, y explica su sentido por su etimología.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23b4532a'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='20' text-anchor='middle' fill='%23fff'%3E%CE%B5%3C/text%3E%3C/svg%3E">
+{{head}}
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="Unearth">
+  <meta name="theme-color" content="#faf8f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16151a" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" defer></script>
 </head>
-<body>
+<body class="{{body_class}}">
   <header class="topbar">
-    <a class="brand" href="/" data-i18n-aria="home">Etymon</a>
-    <div class="ui-lang" role="group" data-i18n-aria="interfaceLanguage">
-      <button type="button" data-ui="es" aria-pressed="true">ES</button>
-      <button type="button" data-ui="en" aria-pressed="false">EN</button>
+    <a class="brand" href="/" data-i18n-aria="home" aria-label="{{t:home}}">Unearth</a>
+    <div class="ui-lang" role="group" data-i18n-aria="interfaceLanguage" aria-label="{{t:interfaceLanguage}}">
+      <button type="button" data-ui="es" aria-pressed="{{pressed:es}}">ES</button>
+      <button type="button" data-ui="en" aria-pressed="{{pressed:en}}">EN</button>
     </div>
   </header>
 
   <main>
     <section class="hero">
-      <h1 class="title">Etymon</h1>
-      <p class="tagline" data-i18n="tagline">Descubre el sentido de las palabras a partir de su origen.</p>
+      <p class="tagline" data-i18n="tagline">{{t:tagline}}</p>
 
-      <form class="search" role="search" autocomplete="off">
-        <label class="visually-hidden" for="q" data-i18n="inputLabel">Palabra u oración</label>
-        <input id="q" name="q" type="search" maxlength="200" spellcheck="false" autocapitalize="off" data-i18n-placeholder="placeholder" placeholder="Escribe una palabra u oración…">
-        <button type="submit" class="go" data-i18n="analyze">Analizar</button>
+      <form class="search" role="search" autocomplete="off" action="/w/" method="get">
+        <label class="visually-hidden" for="q" data-i18n="inputLabel">{{t:inputLabel}}</label>
+        <input id="q" name="q" type="search" maxlength="200" spellcheck="false" autocapitalize="off" data-i18n-placeholder="placeholder" placeholder="{{t:placeholder}}" value="{{query}}">
+        <button type="submit" class="go" data-i18n="analyze">{{t:analyze}}</button>
       </form>
 
       <div class="options">
-        <div class="word-lang" role="radiogroup" data-i18n-aria="wordLanguage">
-          <button type="button" role="radio" data-lang="auto" aria-checked="true" data-i18n="auto">Detectar</button>
-          <button type="button" role="radio" data-lang="es" aria-checked="false" data-i18n="spanish">Español</button>
-          <button type="button" role="radio" data-lang="en" aria-checked="false" data-i18n="english">Inglés</button>
+        <div class="word-lang" role="radiogroup" data-i18n-aria="wordLanguage" aria-label="{{t:wordLanguage}}">
+          <button type="button" role="radio" data-lang="auto" aria-checked="true" data-i18n="auto">{{t:auto}}</button>
+          <button type="button" role="radio" data-lang="es" aria-checked="false" data-i18n="spanish">{{t:spanish}}</button>
+          <button type="button" role="radio" data-lang="en" aria-checked="false" data-i18n="english">{{t:english}}</button>
         </div>
       </div>
 
-      <p class="examples"><span data-i18n="tryLabel">Prueba:</span>
-        <button type="button" class="example">anticonstitucional</button>
-        <button type="button" class="example">biodegradable</button>
-        <button type="button" class="example">philosophy</button>
-        <button type="button" class="example">El presidente prometió inmortalidad</button>
+      <p class="examples"><span data-i18n="tryLabel">{{t:tryLabel}}</span>
+        <a class="example" href="/w/anticonstitucional">anticonstitucional</a>
+        <a class="example" href="/w/biodegradable">biodegradable</a>
+        <a class="example" href="/w/philosophy">philosophy</a>
+        <a class="example" href="/w/El%20presidente%20prometi%C3%B3%20inmortalidad">El presidente prometió inmortalidad</a>
       </p>
     </section>
 
+{{intro}}
+
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
-    <section id="results" class="results" hidden>
-      <ul class="legend" aria-label="Leyenda" data-i18n-aria="legend"></ul>
+    <section id="results" class="results"{{results_hidden}}>
+      <ul class="legend" aria-label="{{t:legend}}" data-i18n-aria="legend"></ul>
       <nav id="sentence" class="sentence" hidden></nav>
-      <div id="cards"></div>
+      <div id="cards">{{prerender}}</div>
     </section>
   </main>
 
   <footer class="footer">
-    <p data-i18n-html="footer">Etimologías de <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es">CC BY-SA 4.0</a>), estructuradas con IA (Claude o Gemini) cuando está disponible. Para citar en un trabajo académico, verifica en un diccionario etimológico.</p>
+    <p data-i18n-html="footer">{{t:footer}}</p>
   </footer>
 </body>
 </html>

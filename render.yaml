@@ -4,7 +4,7 @@
 
 services:
   - type: web
-    name: etymon
+    name: etymon                # the Render service keeps its first name (and its etymon-dpsu.onrender.com address)
     runtime: docker
     plan: free
     healthCheckPath: /health
@@ -17,11 +17,11 @@ services:
       - key: GEMINI_API_KEY
         sync: false             # free key from https://aistudio.google.com: Gemini writes the breakdown while Claude has no credits
       - key: WIKTIONARY_USER_AGENT
-        sync: false             # e.g. "etymon/0.1 (https://github.com/<you>/etymon)": Wikimedia's rate limit needs contact details
+        sync: false             # e.g. "unearth/0.1 (https://github.com/<you>/unearth)": Wikimedia's rate limit needs contact details
       - key: DAILY_LLM_CALLS
         value: "500"            # cost and quota guard: requests sent to a model per UTC day
       - key: TRUSTED_PROXY_HOPS
-        value: "2"              # served through render-proxy (a Cloudflare Worker) at etymon.erickdonado.com:
+        value: "2"              # served through render-proxy (a Cloudflare Worker) at unearth.erickdonado.com:
                                 # the Worker sets X-Forwarded-For to the visitor's IP, then Render appends the Worker's
       - key: FORWARDED_ALLOW_IPS
         value: "*"              # only Render's proxy reaches the app

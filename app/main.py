@@ -1,4 +1,4 @@
-"""Etymon's web app: the analysis API and the static page that uses it.
+"""Unearth's web app: the analysis API and the static page that uses it.
 
     uvicorn app.main:app --reload
 """
@@ -6,6 +6,7 @@
 import asyncio
 import logging
 import time
+from urllib.parse import quote
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -14,10 +15,11 @@ from typing import Literal
 import anthropic
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app import seo
 from app.cache import TTLCache
 from app.config import settings
 from app.etymology import Etymologist, EtymologyError, WordAnalysis, WordRequest
@@ -30,7 +32,7 @@ from app.wiktionary_analysis import WiktionaryAnalyst
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per Wiktionary call is noise
-log = logging.getLogger("etymon")
+log = logging.getLogger("unearth")
 
 STATIC = Path(__file__).parent / "static"
 
@@ -83,7 +85,7 @@ async def lifespan(app: FastAPI):
         await gemini_http.aclose()
 
 
-app = FastAPI(title="Etymon", version="0.1.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None)
+app = FastAPI(title="Unearth", version="0.1.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None)
 
 
 class AnalyzeRequest(BaseModel):
@@ -378,19 +380,97 @@ async def analyze(body: AnalyzeRequest, request: Request):
     return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
+def _base() -> str:
+    return settings.public_url.rstrip("/")
+
+
+def _html(content: str, cache: bool = True) -> HTMLResponse:
+    # The language follows Accept-Language when ?ui= is absent.
+    return HTMLResponse(content, headers={"Vary": "Accept-Language", "Cache-Control": "public, max-age=300" if cache else "no-store"})
+
+
 @app.get("/", include_in_schema=False)
-def index() -> FileResponse:
-    return FileResponse(STATIC / "index.html")
+def index(request: Request, ui: str | None = None) -> HTMLResponse:
+    return _html(seo.page(_base(), seo.pick_ui(ui, request.headers.get("accept-language")), "/", explicit_ui=ui in ("es", "en")))
+
+
+PRERENDER = asyncio.Semaphore(2)  # word pages built at once for crawlers: each may read Wiktionary
+PRERENDER_SECONDS = 3.0  # the page waits this long at most for its summary
+
+
+async def _summary_words(request: Request, query: str, lang: str | None, ui: Literal["en", "es"]) -> list[WordResult] | None:
+    """The words of a /w/ address as cards, from the cache or Wiktionary alone (no model
+    call), for the page's plain-HTML summary: [] when the text has no words, None when
+    they couldn't be had in time (two pages already being built, a slow Wiktionary).
+    The page is served then without the summary; the script fills it in either way."""
+    if PRERENDER.locked():
+        return None  # no queue: a burst of word pages never holds the others back
+    try:
+        async with asyncio.timeout(PRERENDER_SECONDS), PRERENDER:
+            body = AnalyzeRequest(text=query[:1000], lang=lang if lang in ("es", "en") else "auto", ui=ui)
+            ready = await _prepare(body, request)
+            analyses = {}
+            if ready.pending:
+                found = await request.app.state.analyst.analyze(ready.pending, ui)
+                analyses = {k: (a, "wiktionary") for k, a in found.items()}
+            answer = _response(ready, _add(request.app, ready, analyses, cache=False))
+            return [answer.words[k] for k in ready.keys if k in answer.words]
+    except HTTPException:
+        return []  # empty, too long, no words
+    except TimeoutError:
+        return None
+    except Exception:
+        log.warning("No summary for /w/%s", query, exc_info=True)
+        return None
+
+
+@app.get("/w/", include_in_schema=False)
+@app.get("/w", include_in_schema=False)
+def search_form(q: str = "") -> Response:
+    """The search form without the script: /w/?q=árbol becomes /w/árbol."""
+    q = q.strip()
+    return RedirectResponse(f"/w/{quote(q)}" if q else "/", status_code=303)
 
 
 @app.get("/w/{query:path}", include_in_schema=False)
-def word_page(query: str) -> FileResponse:
-    """/w/árbol or /w/el presidente: the same page, which reads the words from its address.
+async def word_page(query: str, request: Request, ui: str | None = None, lang: str | None = None) -> HTMLResponse:
+    """/w/árbol or /w/el presidente: the page for those words, which the script analyses.
 
-    Meant for launchers (Raycast, Alfred, ueli) and browser keyword searches:
-    https://etymon.erickdonado.com/w/{query}
+    Meant for launchers (Raycast, Alfred, ueli), browser keyword searches and
+    shared links: https://unearth.erickdonado.com/w/{query}. Served with a plain
+    summary of each word for crawlers that don't run scripts.
     """
-    return FileResponse(STATIC / "index.html")
+    query = query.replace("+", " ").strip()  # some launchers send spaces as +
+    reader = seo.pick_ui(ui, request.headers.get("accept-language"))
+    words = await _summary_words(request, query, lang, reader) if query else []
+    word_lang = lang if lang in ("es", "en") else None
+    page = seo.page(_base(), reader, f"/w/{quote(query)}", query=query, word_lang=word_lang, words=words, explicit_ui=ui in ("es", "en"))
+    return _html(page, cache=words is not None)
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots() -> PlainTextResponse:
+    return PlainTextResponse(seo.robots(_base()))
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap() -> Response:
+    return Response(seo.sitemap(_base()), media_type="application/xml")
+
+
+@app.get("/llms.txt", include_in_schema=False)
+def llms() -> PlainTextResponse:
+    return PlainTextResponse(seo.llms(_base()), media_type="text/markdown; charset=utf-8")
+
+
+@app.get("/opensearch.xml", include_in_schema=False)
+def opensearch() -> Response:
+    return Response(seo.opensearch(_base()), media_type="application/opensearchdescription+xml")
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifest() -> JSONResponse:
+    return JSONResponse(seo.manifest(_base()), media_type="application/manifest+json")
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
