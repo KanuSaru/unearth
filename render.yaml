@@ -19,6 +19,7 @@ services:
       - key: DAILY_LLM_CALLS
         value: "500"            # cost guard: Claude calls per UTC day
       - key: TRUSTED_PROXY_HOPS
-        value: "1"              # Render's proxy appends the client IP to X-Forwarded-For
+        value: "2"              # served through render-proxy (a Cloudflare Worker) at etymon.erickdonado.com:
+                                # the Worker sets X-Forwarded-For to the visitor's IP, then Render appends the Worker's
       - key: FORWARDED_ALLOW_IPS
         value: "*"              # only Render's proxy reaches the app

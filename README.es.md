@@ -94,6 +94,8 @@ Cada ajuste es una variable de entorno (o una línea en `.env`); ver `app/config
 
 `render.yaml` es un Blueprint de Render para la imagen Docker en el plan gratuito. Pide `ANTHROPIC_API_KEY` y `WIKTIONARY_USER_AGENT` en el primer despliegue; deja la clave vacía para funcionar solo con Wiktionary. Los límites y las cachés viven en memoria, lo que basta para la única instancia que corre.
 
+La dirección pública, https://etymon.erickdonado.com, pasa por [render-proxy](https://github.com/KanuSaru/render-proxy), un Cloudflare Worker que pone la IP del visitante en `X-Forwarded-For`; Render añade después la del propio Worker. Por eso `render.yaml` fija `TRUSTED_PROXY_HOPS=2`: con 1, todos los visitantes compartirían el límite del Worker.
+
 ## Límites
 
 - El análisis vale lo que valgan la entrada de Wiktionary y la lectura que el modelo (o el analizador) hace de ella. Las tarjetas avisan cuando van más allá de las fuentes; para citas académicas, consulta un diccionario etimológico (para el español, el DLE y Corominas; para el inglés, el OED o Etymonline).

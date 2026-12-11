@@ -94,6 +94,8 @@ Every setting is an environment variable (or a line in `.env`); see `app/config.
 
 `render.yaml` is a Render Blueprint for the Docker image on the free plan. It asks for `ANTHROPIC_API_KEY` and `WIKTIONARY_USER_AGENT` on the first deploy; leave the key empty to run on Wiktionary alone. Rate limits and caches live in memory, which suits the single instance it runs.
 
+The public address, https://etymon.erickdonado.com, goes through [render-proxy](https://github.com/KanuSaru/render-proxy), a Cloudflare Worker that puts the visitor's IP in `X-Forwarded-For`; Render then appends the Worker's own. That is why `render.yaml` sets `TRUSTED_PROXY_HOPS=2`: with 1, every visitor would share the Worker's rate limit.
+
 ## Limits
 
 - The analysis is only as good as Wiktionary's entry and the model's (or the parser's) reading of it. Cards say when they go beyond the sources; for academic citations, check an etymological dictionary (for Spanish, the DLE and Corominas; for English, the OED or Etymonline).
