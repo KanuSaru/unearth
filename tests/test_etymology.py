@@ -73,3 +73,12 @@ def test_other_type_errors_are_bugs_and_are_not_hidden(fake_claude):
     messages.stop_reason = TypeError("parse() got an unexpected keyword argument 'fallbacks'")
     with pytest.raises(TypeError):
         asyncio.run(Etymologist(client, "m").analyze(words(), "es"))
+
+
+def test_segments_lose_stray_hyphens_and_must_spell_the_word(fake_claude):
+    client, messages = fake_claude
+    messages.analyses["corriendo"] = make_analysis("corriendo", [("corr-", "root"), ("-iendo", "ending")])
+    messages.analyses["zzq"] = make_analysis("zzq", [("zz", "root"), ("qq", "suffix")])
+    result = asyncio.run(Etymologist(client, "m").analyze(words(), "es"))
+    assert [p.segment for p in result["corriendo"].parts] == ["corr", "iendo"]
+    assert "zzq" not in result  # cut wrong: left for Wiktionary

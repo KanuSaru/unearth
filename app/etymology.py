@@ -128,15 +128,24 @@ def build_prompt(words: list[WordRequest], ui: UiLang) -> str:
 
 
 def collect(answer: Analysis, words: list[WordRequest]) -> dict[str, WordAnalysis]:
-    """The analyses of the words asked about, keyed by word; any other entry is dropped."""
+    """The analyses of the words asked about, keyed by word.
+
+    Entries for other words are dropped, and so is a word whose segments don't
+    spell it (lighter models write "comprender" for the "compren" of
+    incomprensible): left out, it is filled from Wiktionary in auto mode rather
+    than shown cut wrong. Hyphens around a segment ("des-") are removed first.
+    """
     results = {}
     expected = {w.word for w in words}
     for analysis in answer.words:
         if analysis.word not in expected:
             continue
+        for part in analysis.parts:
+            part.segment = part.segment.strip().strip("-‐‑")
         joined = "".join(p.segment for p in analysis.parts).lower()
         if analysis.parts and joined != analysis.word.lower():
-            log.info("Segments of %r spell %r", analysis.word, joined)
+            log.warning("Dropped the analysis of %r: its segments spell %r", analysis.word, joined)
+            continue
         results[analysis.word] = analysis
     return results
 

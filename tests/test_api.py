@@ -408,3 +408,10 @@ def test_stream_keeps_the_quick_cards_when_the_model_step_crashes(client, monkey
     # The quick cards were not cached: the next search asks the model again.
     lines(client.post("/api/analyze", json={"text": "president", "lang": "en", "stream": True}))
     assert gemini.calls == 2
+
+
+def test_a_word_cut_wrong_by_the_model_comes_from_wiktionary(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.analyses["president"] = make_analysis("president", [("pre", "prefix"), ("siding", "root")])
+    data = client.post("/api/analyze", json={"text": "president animal", "lang": "en"}).json()
+    assert data["words"]["president"]["engine"] == "wiktionary" and data["words"]["animal"]["engine"] == "claude"
