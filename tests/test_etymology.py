@@ -55,9 +55,21 @@ def test_unusable_answers_raise(fake_claude, stop_reason, code):
     assert error.value.code == code
 
 
-def test_client_errors_such_as_missing_credentials_are_reported(fake_claude):
+@pytest.mark.parametrize(
+    "error",
+    # The SDK raises TypeError when it finds neither an API key nor an `ant auth login` profile.
+    [anthropic.AnthropicError("client error"), TypeError("Could not resolve authentication method")],
+)
+def test_client_errors_such_as_missing_credentials_are_reported(fake_claude, error):
     client, messages = fake_claude
-    messages.stop_reason = anthropic.AnthropicError("Could not resolve authentication method")
+    messages.stop_reason = error
     with pytest.raises(EtymologyError) as error:
         asyncio.run(Etymologist(client, "m").analyze(words(), "es"))
     assert error.value.code == "unavailable"
+
+
+def test_other_type_errors_are_bugs_and_are_not_hidden(fake_claude):
+    client, messages = fake_claude
+    messages.stop_reason = TypeError("parse() got an unexpected keyword argument 'fallbacks'")
+    with pytest.raises(TypeError):
+        asyncio.run(Etymologist(client, "m").analyze(words(), "es"))

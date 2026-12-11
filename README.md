@@ -14,6 +14,8 @@ Etymon breaks English and Spanish words into their etymological parts (prefixes,
 
 It is meant for classrooms and academic work: answers cite their sources, say how confident they are, and can be copied as plain text.
 
+It works without Claude too. With no credentials or credits, the breakdown is read straight from Wiktionary's etymology templates (see [Without Claude](#without-claude)); Claude adds the literal reading in prose and the explanation of how the meaning changed.
+
 ## How it works
 
 ```
@@ -24,12 +26,30 @@ browser ──POST /api/analyze──▶ FastAPI
                                  │    Spanish Wiktionary as well for Spanish words
                                  └─ Claude (one call per request, structured JSON output)
                                       reads the etymology templates and writes the breakdown
+                                    or, without Claude: the templates parsed in Python
+                                      (app/wikitemplates.py, app/wiktionary_analysis.py)
 ```
 
 1. **Words.** The text is split into words; articles, prepositions and other function words are shown but not analysed. With *Detect*, the language comes from Spanish-only letters and function words, or, for a lone word, from which language has a Wiktionary entry (both: the interface language wins).
-2. **Sources.** The app fetches the words' pages as wikitext, up to 50 per request, so a sentence costs at most three requests. It keeps the etymology and definition lines of the right language and drops pronunciation, quotations and translations. A form such as *corriendo* points to its lemma *correr*, whose page is fetched instead.
-3. **Analysis.** Claude receives every word with its excerpts in one request and answers with JSON validated against a Pydantic schema (`app/etymology.py`). The prompt asks it to base the analysis on the excerpts and to flag anything it adds from general knowledge (`sourced: false`, lower confidence).
-4. **Cache.** Wiktionary pages and finished analyses are kept in memory for a week, so a repeated word costs nothing. An analysis made while Wiktionary was failing is not cached.
+2. **Sources.** The app fetches the words' pages as wikitext, up to 50 per request, so a sentence costs at most three requests, and the analysis without Claude up to two more for the pages of the words' parts. It keeps the etymology and definition lines of the right language and drops pronunciation, quotations and translations. A form such as *corriendo* points to its lemma *correr*, whose page is fetched instead.
+3. **Analysis.** Claude receives every word with its excerpts in one request and answers with JSON validated against a Pydantic schema (`app/etymology.py`). The prompt asks it to base the analysis on the excerpts and to flag anything it adds from general knowledge (`sourced: false`, lower confidence). Without Claude, the same schema is filled from the templates (next section).
+4. **Cache.** Wiktionary pages and Claude's analyses are kept in memory for a week, so a repeated word costs nothing. An analysis made while Wiktionary was failing is not cached, and neither are Wiktionary-only ones, which are rebuilt from the cached pages so that Claude takes over as soon as it answers.
+
+### Without Claude
+
+`ANALYZER` picks who writes the breakdown:
+
+- `auto` (default): Claude when it answers. When it can't (no credentials, no credits, an outage, the daily cap reached), the answer comes from Wiktionary alone, and after a failure that will likely repeat Claude is left alone for `CLAUDE_RETRY_SECONDS`.
+- `wiktionary`: never call Claude. Needs no Anthropic account and costs nothing.
+- `claude`: Claude only; its errors are shown to the user.
+
+Without Claude, `app/wiktionary_analysis.py` reads the templates of each entry:
+
+- **parts** from `{{af}}`, `{{suffix}}`, `{{prefix}}`, `{{confix}}`, the compact `{{ety|es|...|:af|presidir|-ente}}` or Spanish Wiktionary's `{{etimología|prefijo|anti|constitucional}}`, cut so that they spell the word (*presidir* + *-ente* → *presid* + *ente*; *corriendo* → *corr* + *iendo*, from its lemma *correr*). Each part's origin and meaning come from its own page: *bio-* → Ancient Greek *βίος*, "life";
+- **history** from the chain of `{{inh}}`, `{{der}}`, `{{bor}}`, `{{lbor}}`… and `<ety:...>` modifiers, oldest first. Alternatives the entry only suggests ("probably…", "also could have originated from…") are left out;
+- **definition and etymology** as plain text, from Spanish Wiktionary for a Spanish word read in Spanish, else from English Wiktionary.
+
+What it can't do: write the literal sense in prose (it joins the parts' glosses: "against + constitutional"), explain how the meaning changed, or split a word whose entry gives no parts (*inmortalidad* is shown as one Latin root, with a note). Cards say "Wiktionary only" instead of a confidence level.
 
 ## Run it locally
 
@@ -38,11 +58,11 @@ Python 3.11 or later.
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-ant auth login            # or put ANTHROPIC_API_KEY in .env (see .env.example)
+ant auth login            # optional: or put ANTHROPIC_API_KEY in .env (see .env.example)
 uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000. The API is documented at `/api/docs`.
+Open http://localhost:8000. The API is documented at `/api/docs`. Without credentials it answers from Wiktionary alone; `ANALYZER=wiktionary uvicorn app.main:app` skips Claude altogether.
 
 Tests run without network access or Claude (Wiktionary is mocked with respx, Claude with a fake client):
 
@@ -56,7 +76,9 @@ Every setting is an environment variable (or a line in `.env`); see `app/config.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | – | Claude credentials (or an `ant auth login` profile) |
+| `ANALYZER` | `auto` | `auto` (Claude, else Wiktionary only), `claude` or `wiktionary` (see [Without Claude](#without-claude)) |
+| `CLAUDE_RETRY_SECONDS` | `600` | `auto`: how long to answer from Wiktionary alone after Claude fails |
+| `ANTHROPIC_API_KEY` | – | Claude credentials (or an `ant auth login` profile); optional |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Model used for the analysis |
 | `CLAUDE_EFFORT` | `medium` | Thinking effort: `low` is faster and cheaper, `high` more thorough |
 | `CLAUDE_FALLBACKS` | `true` | Retry declined requests on Anthropic's recommended fallback model |
@@ -70,11 +92,11 @@ Every setting is an environment variable (or a line in `.env`); see `app/config.
 
 ## Deploy
 
-`render.yaml` is a Render Blueprint for the Docker image on the free plan. It asks for `ANTHROPIC_API_KEY` and `WIKTIONARY_USER_AGENT` on the first deploy. Rate limits and caches live in memory, which suits the single instance it runs.
+`render.yaml` is a Render Blueprint for the Docker image on the free plan. It asks for `ANTHROPIC_API_KEY` and `WIKTIONARY_USER_AGENT` on the first deploy; leave the key empty to run on Wiktionary alone. Rate limits and caches live in memory, which suits the single instance it runs.
 
 ## Limits
 
-- The analysis is only as good as Wiktionary's entry and the model's reading of it. Cards say when they go beyond the sources; for academic citations, check an etymological dictionary (for Spanish, the DLE and Corominas; for English, the OED or Etymonline).
+- The analysis is only as good as Wiktionary's entry and the model's (or the parser's) reading of it. Cards say when they go beyond the sources; for academic citations, check an etymological dictionary (for Spanish, the DLE and Corominas; for English, the OED or Etymonline).
 - Wiktionary covers common words well; rare, technical or very recent words may have no entry, and then the card is marked as unsourced.
 - Morpheme boundaries follow the modern spelling; spelling changes such as Latin *in-* + *mortalis* → *immortalis* are explained in a note.
 

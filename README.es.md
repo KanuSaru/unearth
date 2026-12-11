@@ -14,6 +14,8 @@ Etymon descompone palabras del español y del inglés en sus partes etimológica
 
 Está pensado para clases y trabajos académicos: las respuestas citan sus fuentes, indican su nivel de confianza y se pueden copiar como texto.
 
+También funciona sin Claude. Sin credenciales o sin créditos, el análisis se lee directamente de las plantillas de etimología de Wiktionary (ver [Sin Claude](#sin-claude)); Claude añade el sentido literal en prosa y la explicación de cómo cambió el significado.
+
 ## Cómo funciona
 
 ```
@@ -24,12 +26,30 @@ navegador ──POST /api/analyze──▶ FastAPI
                                    │    también Wiktionary en español para las palabras en español
                                    └─ Claude (una llamada por consulta, salida JSON estructurada)
                                         lee las plantillas de etimología y escribe el análisis
+                                      o, sin Claude: las plantillas analizadas en Python
+                                        (app/wikitemplates.py, app/wiktionary_analysis.py)
 ```
 
 1. **Palabras.** El texto se divide en palabras; artículos, preposiciones y demás palabras funcionales se muestran pero no se analizan. Con *Detectar*, el idioma se deduce de letras propias del español y de las palabras funcionales o, para una palabra sola, de qué idioma tiene entrada en Wiktionary (si ambos, gana el idioma de la interfaz).
-2. **Fuentes.** La app pide las páginas como wikitexto, hasta 50 por petición, así que una oración cuesta como mucho tres peticiones. Conserva las líneas de etimología y definición del idioma correcto y descarta pronunciación, citas y traducciones. Una forma como *corriendo* remite a su lema *correr*, cuya página se pide en su lugar.
-3. **Análisis.** Claude recibe todas las palabras con sus extractos en una sola petición y responde con JSON validado contra un esquema de Pydantic (`app/etymology.py`). El prompt le pide basarse en los extractos y marcar lo que añada de conocimiento general (`sourced: false`, menor confianza).
-4. **Caché.** Las páginas de Wiktionary y los análisis terminados se guardan en memoria una semana, así que repetir una palabra no cuesta nada. Un análisis hecho mientras Wiktionary fallaba no se guarda.
+2. **Fuentes.** La app pide las páginas como wikitexto, hasta 50 por petición, así que una oración cuesta como mucho tres peticiones, y el análisis sin Claude hasta dos más para las páginas de las partes de las palabras. Conserva las líneas de etimología y definición del idioma correcto y descarta pronunciación, citas y traducciones. Una forma como *corriendo* remite a su lema *correr*, cuya página se pide en su lugar.
+3. **Análisis.** Claude recibe todas las palabras con sus extractos en una sola petición y responde con JSON validado contra un esquema de Pydantic (`app/etymology.py`). El prompt le pide basarse en los extractos y marcar lo que añada de conocimiento general (`sourced: false`, menor confianza). Sin Claude, el mismo esquema se rellena a partir de las plantillas (siguiente sección).
+4. **Caché.** Las páginas de Wiktionary y los análisis de Claude se guardan en memoria una semana, así que repetir una palabra no cuesta nada. Un análisis hecho mientras Wiktionary fallaba no se guarda, y tampoco los de solo Wiktionary, que se rehacen a partir de las páginas en caché para que Claude tome el relevo en cuanto responda.
+
+### Sin Claude
+
+`ANALYZER` elige quién escribe el análisis:
+
+- `auto` (por defecto): Claude cuando responde. Cuando no puede (sin credenciales, sin créditos, una caída, el tope diario alcanzado), la respuesta sale solo de Wiktionary y, tras un fallo que probablemente se repita, Claude se deja en paz durante `CLAUDE_RETRY_SECONDS`.
+- `wiktionary`: nunca llama a Claude. No necesita cuenta de Anthropic ni cuesta nada.
+- `claude`: solo Claude; sus errores se muestran al usuario.
+
+Sin Claude, `app/wiktionary_analysis.py` lee las plantillas de cada entrada:
+
+- **partes** de `{{af}}`, `{{suffix}}`, `{{prefix}}`, `{{confix}}`, la compacta `{{ety|es|...|:af|presidir|-ente}}` o la `{{etimología|prefijo|anti|constitucional}}` del Wiktionary en español, cortadas para que formen la palabra (*presidir* + *-ente* → *presid* + *ente*; *corriendo* → *corr* + *iendo*, a partir de su lema *correr*). El origen y el significado de cada parte salen de su propia página: *bio-* → griego antiguo *βίος*, «vida»;
+- **historia** a partir de la cadena de `{{inh}}`, `{{der}}`, `{{bor}}`, `{{lbor}}`… y de los modificadores `<ety:...>`, de la forma más antigua a la actual. Las alternativas que la entrada solo sugiere («probably…», «also could have originated from…») se dejan fuera;
+- **definición y etimología** como texto, del Wiktionary en español para una palabra española leída en español; si no, del Wiktionary en inglés.
+
+Lo que no puede hacer: redactar el sentido literal en prosa (une las glosas de las partes: «contrario + constitucional»), explicar cómo cambió el significado, ni dividir una palabra cuya entrada no da sus partes (*inmortalidad* se muestra como una sola raíz latina, con una nota). Las tarjetas dicen «Solo Wiktionary» en lugar de un nivel de confianza.
 
 ## Ejecutarlo en local
 
@@ -38,11 +58,11 @@ Python 3.11 o superior.
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-ant auth login            # o pon ANTHROPIC_API_KEY en .env (ver .env.example)
+ant auth login            # opcional: o pon ANTHROPIC_API_KEY en .env (ver .env.example)
 uvicorn app.main:app --reload
 ```
 
-Abre http://localhost:8000. La API está documentada en `/api/docs`.
+Abre http://localhost:8000. La API está documentada en `/api/docs`. Sin credenciales responde solo con Wiktionary; `ANALYZER=wiktionary uvicorn app.main:app` prescinde de Claude por completo.
 
 Los tests corren sin red ni Claude (Wiktionary se simula con respx y Claude con un cliente falso):
 
@@ -56,7 +76,9 @@ Cada ajuste es una variable de entorno (o una línea en `.env`); ver `app/config
 
 | Variable | Valor por defecto | Significado |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | – | Credenciales de Claude (o un perfil de `ant auth login`) |
+| `ANALYZER` | `auto` | `auto` (Claude y, si no, solo Wiktionary), `claude` o `wiktionary` (ver [Sin Claude](#sin-claude)) |
+| `CLAUDE_RETRY_SECONDS` | `600` | `auto`: cuánto tiempo responder solo con Wiktionary tras un fallo de Claude |
+| `ANTHROPIC_API_KEY` | – | Credenciales de Claude (o un perfil de `ant auth login`); opcional |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Modelo usado para el análisis |
 | `CLAUDE_EFFORT` | `medium` | Esfuerzo de razonamiento: `low` es más rápido y barato, `high` más minucioso |
 | `CLAUDE_FALLBACKS` | `true` | Reintentar las peticiones rechazadas con el modelo de respaldo recomendado por Anthropic |
@@ -70,11 +92,11 @@ Cada ajuste es una variable de entorno (o una línea en `.env`); ver `app/config
 
 ## Despliegue
 
-`render.yaml` es un Blueprint de Render para la imagen Docker en el plan gratuito. Pide `ANTHROPIC_API_KEY` y `WIKTIONARY_USER_AGENT` en el primer despliegue. Los límites y las cachés viven en memoria, lo que basta para la única instancia que corre.
+`render.yaml` es un Blueprint de Render para la imagen Docker en el plan gratuito. Pide `ANTHROPIC_API_KEY` y `WIKTIONARY_USER_AGENT` en el primer despliegue; deja la clave vacía para funcionar solo con Wiktionary. Los límites y las cachés viven en memoria, lo que basta para la única instancia que corre.
 
 ## Límites
 
-- El análisis vale lo que valgan la entrada de Wiktionary y la lectura que el modelo hace de ella. Las tarjetas avisan cuando van más allá de las fuentes; para citas académicas, consulta un diccionario etimológico (para el español, el DLE y Corominas; para el inglés, el OED o Etymonline).
+- El análisis vale lo que valgan la entrada de Wiktionary y la lectura que el modelo (o el analizador) hace de ella. Las tarjetas avisan cuando van más allá de las fuentes; para citas académicas, consulta un diccionario etimológico (para el español, el DLE y Corominas; para el inglés, el OED o Etymonline).
 - Wiktionary cubre bien las palabras comunes; las raras, técnicas o muy recientes pueden no tener entrada, y entonces la tarjeta se marca como no respaldada.
 - Los límites entre morfemas siguen la ortografía moderna; cambios como el latín *in-* + *mortalis* → *immortalis* se explican en una nota.
 

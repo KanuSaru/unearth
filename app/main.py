@@ -4,6 +4,7 @@
 """
 
 import logging
+import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -22,12 +23,15 @@ from app.etymology import Etymologist, EtymologyError, WordAnalysis, WordRequest
 from app.rate_limit import check_rate_limit, daily_budget
 from app.text import detect_language, tokenize
 from app.wiktionary import Lookup, Wiktionary
+from app.wiktionary_analysis import WiktionaryAnalyst
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per Wiktionary call is noise
 log = logging.getLogger("etymon")
 
 STATIC = Path(__file__).parent / "static"
+
+Engine = Literal["claude", "wiktionary"]
 
 
 @asynccontextmanager
@@ -49,7 +53,10 @@ async def lifespan(app: FastAPI):
         max_tokens=settings.claude_max_tokens,
         fallbacks=settings.claude_fallbacks,
     )
+    app.state.analyst = WiktionaryAnalyst(app.state.wiktionary)
+    app.state.claude_paused_until = 0.0  # auto mode: Wiktionary only until then, after a Claude failure
     app.state.results = TTLCache(settings.cache_max_entries, settings.cache_ttl_seconds)
+    log.info("Analyzer: %s", settings.analyzer)
     yield
     await http.aclose()
     await claude.close()
@@ -73,6 +80,7 @@ class Source(BaseModel):
 class WordResult(WordAnalysis):
     language: Literal["en", "es"]
     sources: list[Source]
+    engine: Engine  # who wrote the breakdown: Claude, or the Wiktionary templates alone
 
 
 class TokenOut(BaseModel):
@@ -91,12 +99,52 @@ class AnalyzeResponse(BaseModel):
     missing: list[str]  # analysed words Claude gave no answer for
 
 
-def _result(analysis: WordAnalysis, lookup: Lookup) -> WordResult:
+def _result(analysis: WordAnalysis, lookup: Lookup, engine: Engine) -> WordResult:
     sources = [Source(site=e.site, title=e.title, url=e.url) for e in lookup.entries]
     data = analysis.model_dump()
     if not sources:
         data["sourced"] = False  # nothing from Wiktionary backs it, whatever the model said
-    return WordResult(**data, language=lookup.lang, sources=sources)
+    return WordResult(**data, language=lookup.lang, sources=sources, engine=engine)
+
+
+async def _analyze_pending(
+    app: FastAPI, pending: list[WordRequest], ui: Literal["en", "es"]
+) -> dict[str, tuple[WordAnalysis, Engine]]:
+    """Each word's analysis and who wrote it: Claude or, when ANALYZER allows and
+    Claude can't give one, the Wiktionary templates alone.
+
+    In auto mode a Claude failure that will likely repeat (no credentials or
+    credits, an outage, rate limits) sends every request to Wiktionary alone
+    for CLAUDE_RETRY_SECONDS, so users don't wait for a call that will fail.
+    Words Claude leaves out of an answer are filled from Wiktionary too.
+    """
+    mode = settings.analyzer
+    analyst: WiktionaryAnalyst = app.state.analyst
+
+    async def from_wiktionary(words: list[WordRequest]) -> dict[str, tuple[WordAnalysis, Engine]]:
+        return {k: (a, "wiktionary") for k, a in (await analyst.analyze(words, ui)).items()}
+
+    if mode == "wiktionary" or (mode == "auto" and time.monotonic() < app.state.claude_paused_until):
+        return await from_wiktionary(pending)
+    if not daily_budget.take(settings.daily_llm_calls):
+        if mode == "claude":
+            raise HTTPException(503, "daily_limit")
+        return await from_wiktionary(pending)
+    etymologist: Etymologist = app.state.etymologist
+    try:
+        analyses = await etymologist.analyze(pending, ui)
+    except EtymologyError as exc:
+        if mode == "claude":
+            raise HTTPException(503 if exc.code in ("busy", "unavailable") else 502, exc.code) from exc
+        if exc.code in ("busy", "unavailable"):
+            app.state.claude_paused_until = time.monotonic() + settings.claude_retry_seconds
+            log.warning("Claude unavailable (%s): Wiktionary only for %d s", exc.code, settings.claude_retry_seconds)
+        return await from_wiktionary(pending)
+    out: dict[str, tuple[WordAnalysis, Engine]] = {k: (a, "claude") for k, a in analyses.items()}
+    omitted = [p for p in pending if p.word not in analyses]
+    if omitted and mode == "auto":
+        out.update(await from_wiktionary(omitted))
+    return out
 
 
 @app.get("/health")
@@ -124,7 +172,6 @@ async def analyze(body: AnalyzeRequest, request: Request) -> AnalyzeResponse:
     tokens = [t if t.key in keys else replace(t, analyzed=False) for t in tokens]
 
     wiktionary: Wiktionary = request.app.state.wiktionary
-    etymologist: Etymologist = request.app.state.etymologist
     results: TTLCache = request.app.state.results
 
     lookups = await wiktionary.lookup_many(keys, lang, fallback=body.ui)
@@ -139,21 +186,18 @@ async def analyze(body: AnalyzeRequest, request: Request) -> AnalyzeResponse:
             pending.append(WordRequest(word=key, lang=lookup.lang, lemma=lookup.lemma, entries=lookup.entries))
 
     if pending:
-        if not daily_budget.take(settings.daily_llm_calls):
-            raise HTTPException(503, "daily_limit")
-        try:
-            analyses = await etymologist.analyze(pending, body.ui)
-        except EtymologyError as exc:
-            raise HTTPException(503 if exc.code in ("busy", "unavailable") else 502, exc.code) from exc
+        analyses = await _analyze_pending(request.app, pending, body.ui)
         for item in pending:
-            analysis = analyses.get(item.word)
-            if analysis is None:
+            if item.word not in analyses:
                 continue
-            result = _result(analysis, lookups[item.word])
+            analysis, engine = analyses[item.word]
+            result = _result(analysis, lookups[item.word], engine)
             words[item.word] = result
-            # Non-words are cached too (so junk input can't cost a call each time),
-            # but not an analysis made while Wiktionary was failing.
-            if lookups[item.word].complete:
+            # Claude's answers are cached, non-words too (so junk input can't cost a
+            # call each time), but not one made while Wiktionary was failing.
+            # Wiktionary-only answers are cheap to rebuild from the cached pages and
+            # are not kept, so Claude takes over as soon as it answers again.
+            if engine == "claude" and lookups[item.word].complete:
                 results.set((item.word, item.lang, body.ui), result)
 
     languages = {lookups[k].lang for k in keys}

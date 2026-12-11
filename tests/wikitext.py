@@ -89,3 +89,69 @@ def query_response(pages: dict[str, str | None], normalized=None, redirects=None
     if redirects:
         query["redirects"] = redirects
     return {"batchcomplete": True, "query": query}
+
+
+# Pages in the compact {{ety}} syntax that English Wiktionary now uses, shaped
+# like the real ones for presidente and its parts.
+PRESIDENTE_EN = """==Spanish==
+===Etymology===
+{{ety|es|:lbor|la:praesidēns<alt:praesidentem><t:presiding over>|:af<surf>|presidir|-ente|text=+|tree=1}}
+
+===Noun===
+{{es-noun|m}}
+
+# [[president]], [[head]] {{gl|leader}}
+"""
+
+PRESIDENTE_ES = """== {{lengua|es}} ==
+=== Etimología ===
+{{etimología|la|praesidens}}, participio {{etim|la|praesidere}}, y este {{etim|la|sedere}}, {{etim|ine-pro|*sed-}}.
+
+=== {{sustantivo femenino y masculino|es}} ===
+;1 {{csem|política}}: Jefe de estado en algunos sistemas republicanos de gobierno.
+"""
+
+PRESIDIR_EN = """==Spanish==
+===Etymology===
+{{ety|es|:der|la:praesideō<alt:praesidēre>|text=+|tree=1}}
+
+===Verb===
+# to [[preside]]
+"""
+
+ENTE_EN = """==Spanish==
+===Etymology===
+{{ety|es|:lbor|la:-ēns<alt:-entem>|text=+|tree=1}}
+
+===Suffix===
+# {{non-gloss|Forms adjectives and nouns of agent from verbs.}}
+"""
+
+NINO_EN = """==Spanish==
+===Etymology===
+{{ety|es|:inh|osp:ninno<ety:inh<la-vul:*ninnus>>|text=++|tree=1}}, probably imitative of infantile language; also could have originated from {{der|es|la|minimus}}.
+
+===Noun===
+# [[child]], [[boy]]
+"""
+
+PUEDO = """==Spanish==
+===Verb===
+# {{es-verb form of|poder}}
+"""
+
+PODER_EN = """==Spanish==
+===Etymology===
+{{ety|es|:inh|osp:poder<ety:inh<la-vul:*potēre>>|text=++|tree=1}}
+
+===Verb===
+# to [[be able]], [[can]]
+"""
+
+IMMORTAL = """==English==
+===Etymology===
+From {{af|en|in-|mortal}}.
+
+===Adjective===
+# Not susceptible to death.
+"""

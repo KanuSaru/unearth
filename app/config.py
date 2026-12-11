@@ -14,6 +14,15 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "production", "test"] = "development"
 
+    # --- Analysis ---
+    # "auto": Claude when it answers, else the breakdown read from Wiktionary's
+    # templates alone. "claude": Claude only, its errors reported to the user.
+    # "wiktionary": never call Claude (no credentials or credits needed).
+    analyzer: Literal["auto", "claude", "wiktionary"] = "auto"
+    # auto: after Claude fails (no credentials or credits, an outage), how long to
+    # answer from Wiktionary alone before trying Claude again.
+    claude_retry_seconds: int = Field(600, ge=0)
+
     # --- Claude ---
     # ANTHROPIC_API_KEY from the environment or .env. Unset, the SDK finds
     # credentials itself (e.g. an `ant auth login` profile).

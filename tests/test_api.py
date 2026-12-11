@@ -1,3 +1,5 @@
+import time
+
 import httpx
 import pytest
 import respx
@@ -15,10 +17,11 @@ PAGES = {"president": wt.PRESIDENT, "corriendo": wt.CORRIENDO, "correr": wt.CORR
 
 
 @pytest.fixture
-def client(fake_claude):
+def client(fake_claude, monkeypatch):
     fake, messages = fake_claude
     limiter.reset()
     daily_budget.reset()
+    monkeypatch.setattr(settings, "analyzer", "claude")  # the auto and wiktionary modes have tests of their own
     with respx.mock(assert_all_called=False) as router:
         router.en = router.get(f"https://{EN_SITE}/w/api.php").mock(
             side_effect=lambda r: httpx.Response(200, json=wt.query_response({t: PAGES.get(t) for t in r.url.params["titles"].split("|")}))
@@ -149,3 +152,66 @@ def test_idle_rate_limit_keys_are_forgotten(monkeypatch):
     clock[0] += 100  # past the window and the sweep interval
     rl.hit("b", 5, 10)
     assert len(rl) == 1
+
+
+# --- Without Claude --------------------------------------------------------------
+NO_CREDENTIALS = TypeError("Could not resolve authentication method")  # what the SDK raises
+
+
+def test_wiktionary_mode_never_calls_claude(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "wiktionary")
+    data = client.post("/api/analyze", json={"text": "El niño sigue corriendo", "lang": "es", "ui": "es"}).json()
+    word = data["words"]["corriendo"]
+    assert word["engine"] == "wiktionary"
+    assert [(p["segment"], p["kind"]) for p in word["parts"]] == [("corr", "root"), ("iendo", "ending")]
+    assert word["sources"] and word["sourced"]
+    assert client.messages.calls == [] and daily_budget._count == 0  # no Claude call spent
+
+
+def test_auto_falls_back_to_wiktionary_and_rests_claude(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.stop_reason = NO_CREDENTIALS
+    body = {"text": "president", "lang": "en", "ui": "en"}
+
+    first = client.post("/api/analyze", json=body)
+    assert first.status_code == 200 and first.json()["words"]["president"]["engine"] == "wiktionary"
+    client.post("/api/analyze", json=body)
+    assert len(client.messages.calls) == 1  # Claude is rested after the failure
+
+    # Once the pause is over and Claude answers, it takes over: the fallback was not cached.
+    app.state.claude_paused_until = time.monotonic() - 1
+    client.messages.stop_reason = "end_turn"
+    third = client.post("/api/analyze", json=body).json()
+    assert third["words"]["president"]["engine"] == "claude" and len(client.messages.calls) == 2
+
+
+def test_auto_falls_back_on_a_refusal_without_resting_claude(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.stop_reason = "refusal"
+    response = client.post("/api/analyze", json={"text": "president", "lang": "en"})
+    assert response.json()["words"]["president"]["engine"] == "wiktionary"
+    client.post("/api/analyze", json={"text": "president", "lang": "en"})
+    assert len(client.messages.calls) == 2
+
+
+def test_auto_answers_from_wiktionary_once_the_daily_budget_is_spent(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    monkeypatch.setattr(settings, "daily_llm_calls", 1)
+    client.post("/api/analyze", json={"text": "president", "lang": "en"})
+    response = client.post("/api/analyze", json={"text": "animal", "lang": "en"})
+    assert response.status_code == 200 and response.json()["words"]["animal"]["engine"] == "wiktionary"
+    assert len(client.messages.calls) == 1
+
+
+def test_claude_mode_reports_missing_credentials(client):
+    client.messages.stop_reason = NO_CREDENTIALS
+    response = client.post("/api/analyze", json={"text": "president"})
+    assert response.status_code == 503 and response.json()["detail"] == "unavailable"
+
+
+def test_auto_fills_words_claude_left_out_from_wiktionary(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.analyses["animal"] = make_analysis("otra")  # an answer for a word not asked: dropped
+    data = client.post("/api/analyze", json={"text": "president animal", "lang": "en"}).json()
+    assert data["words"]["president"]["engine"] == "claude"
+    assert data["words"]["animal"]["engine"] == "wiktionary" and data["missing"] == []

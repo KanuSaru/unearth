@@ -172,8 +172,16 @@ class Etymologist:
             # refusal with partial text fails here.
             log.error("Claude answer did not match the schema: %s", exc.errors()[:3])
             raise EtymologyError("incomplete") from exc
-        except anthropic.AnthropicError as exc:  # e.g. no credentials configured
+        except anthropic.AnthropicError as exc:
             log.error("Claude client error: %s", exc)
+            raise EtymologyError("unavailable") from exc
+        except TypeError as exc:
+            # The SDK raises TypeError ("Could not resolve authentication method")
+            # when it finds no API key and no `ant auth login` profile. Any other
+            # TypeError is a bug (e.g. an argument the SDK no longer accepts).
+            if "authentication method" not in str(exc):
+                raise
+            log.error("Claude has no credentials: %s", exc)
             raise EtymologyError("unavailable") from exc
 
         if response.stop_reason == "refusal":

@@ -1,11 +1,12 @@
 """Reading etymologies and definitions from Wiktionary.
 
 Pages are fetched as wikitext through the MediaWiki Action API, up to 50 per
-request (``action=query&prop=revisions``), so a whole sentence costs at most
-three requests: English Wiktionary for the words, again for the lemmas of
-inflected forms, and Spanish Wiktionary for Spanish words. From each page only
-the language's etymology and definition lines are kept; Claude reads the
-templates in them ({{inh|es|la|currere}}) directly.
+request (``action=query&prop=revisions``), so looking up a whole sentence costs
+at most three requests: English Wiktionary for the words, again for the lemmas
+of inflected forms, and Spanish Wiktionary for Spanish words. The analysis
+without Claude adds up to two more, for the pages of the words' parts. From
+each page only the language's etymology and definition lines are kept; Claude,
+or ``app.wiktionary_analysis``, reads the templates in them ({{inh|es|la|currere}}).
 
 Wikimedia allows 10 requests a minute to clients identified only by IP, and
 200 to those whose User-Agent carries contact details: set
@@ -313,6 +314,11 @@ class Wiktionary:
             has_etymology=has_etymology,
             lemma=lemma if lemma and lemma != title else None,
         )
+
+    async def entries(self, site: str, wanted: list[tuple[str, Lang]]) -> dict[tuple[str, Lang], Entry | None]:
+        """The entry of each (title, language) pair, fetched in as few requests as possible."""
+        pages = await self.pages(site, [title for title, _ in wanted])
+        return {(title, lang): self._entry(site, title, pages.get(title), lang) for title, lang in wanted}
 
     async def lookup_many(self, words: list[str], lang: Lang | None, fallback: Lang) -> dict[str, Lookup]:
         """Sources for each word: English Wiktionary, plus Spanish Wiktionary for Spanish words.

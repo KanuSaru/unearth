@@ -13,7 +13,7 @@ services:
       - key: ENVIRONMENT
         value: production
       - key: ANTHROPIC_API_KEY
-        sync: false             # asked for on the first deploy
+        sync: false             # asked for on the first deploy; leave it empty to answer from Wiktionary alone
       - key: WIKTIONARY_USER_AGENT
         sync: false             # e.g. "etymon/0.1 (https://github.com/<you>/etymon)": Wikimedia's rate limit needs contact details
       - key: DAILY_LLM_CALLS

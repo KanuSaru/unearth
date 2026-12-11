@@ -8,10 +8,12 @@ const STRINGS = {
     home: "Inicio", interfaceLanguage: "Idioma de la interfaz", wordLanguage: "Idioma de la palabra",
     inputLabel: "Palabra u oración", placeholder: "Escribe una palabra u oración…", analyze: "Analizar",
     auto: "Detectar", spanish: "Español", english: "Inglés", tryLabel: "Prueba:", legend: "Leyenda",
-    footer: 'Etimologías de <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es">CC BY-SA 4.0</a>), estructuradas con Claude. Para citar en un trabajo académico, verifica en un diccionario etimológico.',
+    footer: 'Etimologías de <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es">CC BY-SA 4.0</a>), estructuradas con Claude cuando está disponible. Para citar en un trabajo académico, verifica en un diccionario etimológico.',
     kinds: { prefix: "Prefijo", root: "Raíz", suffix: "Sufijo", ending: "Terminación", infix: "Infijo", interfix: "Interfijo", combining_form: "Elemento compositivo" },
     loading: "Consultando Wiktionary y analizando…", done: (n) => n === 1 ? "1 palabra analizada." : `${n} palabras analizadas.`,
     literal: "Sentido literal", meaning: "Significado actual", explanation: "Cómo llegó a significarlo", history: "Historia",
+    etymology: "Etimología según Wiktionary", engine: { claude: "Claude + Wiktionary", wiktionary: "Solo Wiktionary" },
+    engineTitle: { claude: "Desglose redactado por Claude a partir de Wiktionary", wiktionary: "Desglose leído directamente de las plantillas de Wiktionary, sin IA" },
     from: "del", lemma: "Forma base", langEs: "español", langEn: "inglés",
     confidence: { high: "confianza alta", medium: "confianza media", low: "confianza baja" },
     unsourced: "Wiktionary no respalda todo este análisis: parte se basa en conocimiento general. Contrástalo antes de citarlo.",
@@ -34,10 +36,12 @@ const STRINGS = {
     home: "Home", interfaceLanguage: "Interface language", wordLanguage: "Word language",
     inputLabel: "Word or sentence", placeholder: "Type a word or a sentence…", analyze: "Analyze",
     auto: "Detect", spanish: "Spanish", english: "English", tryLabel: "Try:", legend: "Legend",
-    footer: 'Etymologies from <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), structured with Claude. Before citing in academic work, check an etymological dictionary.',
+    footer: 'Etymologies from <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), structured with Claude when it is available. Before citing in academic work, check an etymological dictionary.',
     kinds: { prefix: "Prefix", root: "Root", suffix: "Suffix", ending: "Ending", infix: "Infix", interfix: "Interfix", combining_form: "Combining form" },
     loading: "Reading Wiktionary and analyzing…", done: (n) => n === 1 ? "1 word analyzed." : `${n} words analyzed.`,
     literal: "Literal sense", meaning: "Current meaning", explanation: "How it came to mean this", history: "History",
+    etymology: "Etymology according to Wiktionary", engine: { claude: "Claude + Wiktionary", wiktionary: "Wiktionary only" },
+    engineTitle: { claude: "Breakdown written by Claude from Wiktionary", wiktionary: "Breakdown read straight from Wiktionary's templates, without AI" },
     from: "from", lemma: "Base form", langEs: "Spanish", langEn: "English",
     confidence: { high: "high confidence", medium: "medium confidence", low: "low confidence" },
     unsourced: "Wiktionary does not back all of this analysis: part of it rests on general knowledge. Check it before citing.",
@@ -170,6 +174,7 @@ function render(data) {
 function card(w) {
   const s = t();
   const langName = w.language === "es" ? s.langEs : s.langEn;
+  const wiktionaryOnly = w.engine === "wiktionary";
   const segments = w.parts.length ? w.parts.map((p) => h("span", { class: "seg", style: kindColor(p.kind) }, p.segment)) : [w.word];
 
   return h(
@@ -183,7 +188,10 @@ function card(w) {
         "div",
         { class: "badges", lang: state.ui },
         h("span", { class: "badge" }, langName),
-        h("span", { class: `badge ${w.confidence}` }, s.confidence[w.confidence])
+        // Confidence is the model's own judgement; a breakdown read from the templates says where it comes from instead.
+        wiktionaryOnly
+          ? h("span", { class: "badge engine", title: s.engineTitle.wiktionary }, s.engine.wiktionary)
+          : h("span", { class: `badge ${w.confidence}` }, s.confidence[w.confidence])
       ),
       w.lemma && w.lemma.toLowerCase() !== w.word.toLowerCase() ? h("p", { class: "lemma", lang: state.ui }, `${s.lemma}: `, h("i", { lang: w.language }, w.lemma)) : null
     ),
@@ -209,7 +217,7 @@ function card(w) {
         : null,
       w.literal_meaning ? h("p", { class: "literal" }, h("small", {}, s.literal), `«${w.literal_meaning}»`) : null,
       w.definition ? [h("h3", {}, s.meaning), h("p", {}, w.definition)] : null,
-      w.explanation ? [h("h3", {}, s.explanation), h("p", {}, w.explanation)] : null,
+      w.explanation ? [h("h3", {}, wiktionaryOnly ? s.etymology : s.explanation), h("p", {}, w.explanation)] : null,
       w.history.length
         ? [
             h("h3", {}, s.history),
@@ -223,7 +231,7 @@ function card(w) {
           ]
         : null,
       w.note ? h("p", { class: "note" }, w.note) : null,
-      w.is_word && !w.sourced ? h("p", { class: "unsourced" }, s.unsourced) : null,
+      w.is_word && !w.sourced && !wiktionaryOnly ? h("p", { class: "unsourced" }, s.unsourced) : null,
       h(
         "div",
         { class: "card-foot" },
