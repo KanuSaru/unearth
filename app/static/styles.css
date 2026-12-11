@@ -149,6 +149,8 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(
 .sentence a:hover { border-color: var(--accent); }
 .sentence span { padding: 2px 4px; color: var(--muted); }
 
+.card:focus { outline: none; }
+.card:focus-visible { outline: 2px solid var(--focus); }
 .card {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
   padding: clamp(18px, 3vw, 30px); margin-bottom: 22px;
@@ -229,6 +231,10 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(
 .card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); font-size: .85rem; color: var(--muted); }
 .card-foot a { margin-right: 10px; overflow-wrap: anywhere; }
 .copy { border: 1px solid var(--line); background: none; border-radius: 999px; padding: 3px 14px; font-size: .85rem; }
+
+/* A quick Wiktionary-only answer while the model writes: a soft pulse on the cards. */
+#cards.provisional .card { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .72; } }
 
 .skeleton { height: 220px; border-radius: var(--radius); margin-bottom: 22px; background: linear-gradient(90deg, var(--card), var(--line), var(--card)); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; opacity: .6; }
 @keyframes shimmer { to { background-position: -200% 0; } }

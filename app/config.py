@@ -41,8 +41,9 @@ class Settings(BaseSettings):
     # A key from https://aistudio.google.com (Get API key). Unset: Gemini is not used.
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.8-flash"
-    # "low", "medium" or "high"; empty: the model's default (medium on Flash).
-    gemini_thinking_level: Literal["", "low", "medium", "high"] = ""
+    # "low" (default: reading the templates needs little reasoning, and less
+    # thinking answers sooner), "medium", "high", or "default" for the model's own.
+    gemini_thinking_level: Literal["default", "low", "medium", "high"] = "low"
     gemini_max_tokens: int = Field(16000, ge=1024)
     gemini_timeout_seconds: float = 90.0
 

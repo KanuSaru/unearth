@@ -17,7 +17,7 @@ def answer(text: str, finish: str = "STOP", **extra) -> dict:
     return {"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": finish}], **extra}
 
 
-def run(response, thinking_level=""):
+def run(response, thinking_level="default"):
     async def go():
         async with httpx.AsyncClient() as http:
             gemini = GeminiEtymologist(http, "secret-key", "gemini-3.8-flash", thinking_level=thinking_level)

@@ -1,3 +1,4 @@
+import json
 import time
 
 import httpx
@@ -341,3 +342,69 @@ def test_claude_mode_never_calls_gemini(client, monkeypatch):
     app.state.gemini = gemini = FakeGemini()
     client.post("/api/analyze", json={"text": "president", "lang": "en"})
     assert gemini.calls == 0 and len(client.messages.calls) == 1
+
+
+def lines(response):
+    return [json.loads(line) for line in response.text.splitlines() if line]
+
+
+def test_stream_sends_wiktionary_first_then_the_models_answer(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.stop_reason = NO_CREDENTIALS
+    app.state.gemini = FakeGemini()
+    response = client.post("/api/analyze", json={"text": "president", "lang": "en", "stream": True})
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    quick, final = lines(response)
+    assert quick["final"] is False and quick["words"]["president"]["engine"] == "wiktionary"
+    assert final["final"] is True and final["words"]["president"]["engine"] == "gemini"
+    # Cached now: a single, final line.
+    again = lines(client.post("/api/analyze", json={"text": "president", "lang": "en", "stream": True}))
+    assert len(again) == 1 and again[0]["final"] and again[0]["words"]["president"]["engine"] == "gemini"
+
+
+def test_stream_sends_one_line_when_no_model_will_answer(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "wiktionary")
+    (only,) = lines(client.post("/api/analyze", json={"text": "president", "lang": "en", "stream": True}))
+    assert only["final"] is True and only["words"]["president"]["engine"] == "wiktionary"
+
+
+def test_stream_reports_input_errors_as_plain_json(client):
+    response = client.post("/api/analyze", json={"text": "   ", "stream": True})
+    assert response.status_code == 422 and response.json()["detail"] == "empty"
+
+
+def test_strict_mode_errors_come_before_the_stream(client):
+    client.messages.stop_reason = NO_CREDENTIALS  # ANALYZER=claude in this fixture
+    response = client.post("/api/analyze", json={"text": "president", "lang": "en", "stream": True})
+    assert response.status_code == 503 and response.json()["detail"] == "unavailable"
+
+
+def test_stream_survives_a_failing_template_parser(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.stop_reason = NO_CREDENTIALS
+    app.state.gemini = FakeGemini()
+
+    async def broken(words, ui):
+        raise KeyError("odd wikitext")
+
+    monkeypatch.setattr(app.state.analyst, "analyze", broken)
+    (only,) = lines(client.post("/api/analyze", json={"text": "president", "lang": "en", "stream": True}))
+    assert only["final"] is True and only["words"]["president"]["engine"] == "gemini"
+
+
+def test_stream_keeps_the_quick_cards_when_the_model_step_crashes(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    client.messages.stop_reason = NO_CREDENTIALS
+
+    class Crashing(FakeGemini):
+        async def analyze(self, words, ui):
+            self.calls += 1
+            raise RuntimeError("bug")
+
+    app.state.gemini = gemini = Crashing()
+    quick, final = lines(client.post("/api/analyze", json={"text": "president", "lang": "en", "stream": True}))
+    assert quick["final"] is False and final["final"] is True
+    assert final["words"]["president"]["engine"] == "wiktionary"
+    # The quick cards were not cached: the next search asks the model again.
+    lines(client.post("/api/analyze", json={"text": "president", "lang": "en", "stream": True}))
+    assert gemini.calls == 2

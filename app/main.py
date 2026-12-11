@@ -3,17 +3,18 @@
     uvicorn app.main:app --reload
 """
 
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
 import anthropic
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -23,7 +24,7 @@ from app.etymology import Etymologist, EtymologyError, WordAnalysis, WordRequest
 from app.gemini import GeminiEtymologist
 from app.rate_limit import check_rate_limit, daily_budget
 from app.spelling import Speller
-from app.text import detect_language, tokenize
+from app.text import Lang, detect_language, tokenize
 from app.wiktionary import Lookup, Wiktionary
 from app.wiktionary_analysis import WiktionaryAnalyst
 
@@ -89,6 +90,9 @@ class AnalyzeRequest(BaseModel):
     text: str = Field(min_length=1, max_length=1000)  # the real limit (MAX_INPUT_CHARS) is checked below
     lang: Literal["auto", "en", "es"] = "auto"
     ui: Literal["en", "es"] = "es"
+    # Answer as JSON lines: first the cards read from Wiktionary alone (a second or
+    # two), then the model's (tens of seconds) — when a model will be asked.
+    stream: bool = False
 
 
 class Source(BaseModel):
@@ -125,6 +129,7 @@ class AnalyzeResponse(BaseModel):
     max_words: int
     missing: list[str]  # analysed words Claude gave no answer for
     corrections: dict[str, str] = {}  # misspelt word as typed -> the word analysed instead
+    final: bool = True  # False: a quick Wiktionary-only answer; the model's follows (stream mode)
 
 
 def _result(analysis: WordAnalysis, lookup: Lookup, engine: Engine) -> WordResult:
@@ -199,9 +204,30 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-@app.post("/api/analyze", response_model=AnalyzeResponse, dependencies=[Depends(check_rate_limit)])
-async def analyze(body: AnalyzeRequest, request: Request) -> AnalyzeResponse:
-    """Breaks each content word of the text into its etymological parts."""
+RUNNING: set[asyncio.Task] = set()  # model calls still running for streamed answers (kept from garbage collection)
+
+
+@dataclass
+class Prepared:
+    """A request read and looked up, ready for analysis: what both answers share."""
+
+    text: str
+    lang: Lang | None
+    ui: Literal["en", "es"]
+    tokens: list
+    keys: list[str]
+    truncated: bool
+    lookups: dict[str, Lookup]
+    corrections: dict[str, str]
+    typed_as: dict[str, list[str]]
+    suggestions: dict[str, Suggestion]
+    words: dict[str, WordResult]  # from the cache
+    pending: list[WordRequest]  # still to analyse
+
+
+async def _prepare(body: AnalyzeRequest, request: Request) -> Prepared:
+    """Splits the text, finds the words on Wiktionary, corrects misspellings and takes
+    what the cache already has. Input errors are raised here, before any answer starts."""
     text = body.text.strip()
     if not text:
         raise HTTPException(422, "empty")
@@ -252,39 +278,104 @@ async def analyze(body: AnalyzeRequest, request: Request) -> AnalyzeResponse:
             words[key] = cached
         else:
             pending.append(WordRequest(word=key, lang=lookup.lang, lemma=lookup.lemma, entries=lookup.entries))
+    return Prepared(text, lang, body.ui, tokens, keys, truncated, lookups, corrections, typed_as, suggestions, words, pending)
 
-    if pending:
-        analyses = await _analyze_pending(request.app, pending, body.ui)
-        for item in pending:
-            if item.word not in analyses:
-                continue
-            analysis, engine = analyses[item.word]
-            result = _result(analysis, lookups[item.word], engine)
-            words[item.word] = result
-            # A model's answers (Claude's or Gemini's) are cached, non-words too (so
-            # junk input can't cost a call each time), but not one made while
-            # Wiktionary was failing. Wiktionary-only answers are cheap to rebuild
-            # from the cached pages and are not kept, so a model takes over as soon
-            # as one answers again.
-            if engine != "wiktionary" and lookups[item.word].complete:
-                results.set((item.word, item.lang, body.ui), result)
 
-    languages = {lookups[k].lang for k in keys}
+def _add(app: FastAPI, ready: Prepared, analyses: dict[str, tuple[WordAnalysis, Engine]], cache: bool) -> dict[str, WordResult]:
+    """The cached cards plus the new analyses as cards; ``cache`` keeps the models' ones."""
+    words = dict(ready.words)
+    results: TTLCache = app.state.results
+    for item in ready.pending:
+        if item.word not in analyses:
+            continue
+        analysis, engine = analyses[item.word]
+        result = _result(analysis, ready.lookups[item.word], engine)
+        words[item.word] = result
+        # A model's answers (Claude's or Gemini's) are cached, non-words too (so
+        # junk input can't cost a call each time), but not one made while
+        # Wiktionary was failing. Wiktionary-only answers are cheap to rebuild
+        # from the cached pages and are not kept, so a model takes over as soon
+        # as one answers again.
+        if cache and engine != "wiktionary" and ready.lookups[item.word].complete:
+            results.set((item.word, item.lang, ready.ui), result)
+    return words
+
+
+def _response(ready: Prepared, words: dict[str, WordResult], final: bool = True) -> AnalyzeResponse:
+    languages = {ready.lookups[k].lang for k in ready.keys}
     return AnalyzeResponse(
-        text=text,
-        language=lang or (languages.pop() if len(languages) == 1 else None),
-        tokens=[TokenOut(text=t.text, analyzed=t.analyzed, key=t.key) for t in tokens],
+        text=ready.text,
+        language=ready.lang or (languages.pop() if len(languages) == 1 else None),
+        tokens=[TokenOut(text=t.text, analyzed=t.analyzed, key=t.key) for t in ready.tokens],
         # The correction is added on the way out, not cached: the same card answers
         # whoever types the word right.
         words={
-            k: r.model_copy(update={"corrected_from": ", ".join(typed_as[k]) if k in typed_as else None, "suggestion": suggestions.get(k)})
+            k: r.model_copy(
+                update={"corrected_from": ", ".join(ready.typed_as[k]) if k in ready.typed_as else None, "suggestion": ready.suggestions.get(k)}
+            )
             for k, r in words.items()
         },
-        corrections=corrections,
-        truncated=truncated,
+        corrections=ready.corrections,
+        truncated=ready.truncated,
         max_words=settings.max_words,
-        missing=[k for k in keys if k not in words],
+        missing=[k for k in ready.keys if k not in words],
+        final=final,
     )
+
+
+def _model_will_be_asked(app: FastAPI) -> bool:
+    """Auto mode with a model not resting: the answer will take a while."""
+    if settings.analyzer != "auto":
+        return False
+    now = time.monotonic()
+    available = {"claude": True, "gemini": app.state.gemini is not None}
+    return any(available[name] and now >= until for name, until in app.state.paused_until.items())
+
+
+@app.post("/api/analyze", response_model=AnalyzeResponse, dependencies=[Depends(check_rate_limit)])
+async def analyze(body: AnalyzeRequest, request: Request):
+    """Breaks each content word of the text into its etymological parts.
+
+    With ``stream``, the answer is JSON lines: a quick Wiktionary-only answer
+    (``final: false``) when a model will be asked, then the final one.
+    """
+    app = request.app
+    ready = await _prepare(body, request)
+    if not body.stream or not ready.pending or not _model_will_be_asked(app):
+        words = _add(app, ready, await _analyze_pending(app, ready.pending, body.ui), cache=True) if ready.pending else ready.words
+        response = _response(ready, words)
+        if not body.stream:
+            return response
+        return StreamingResponse(iter([response.model_dump_json() + "\n"]), media_type="application/x-ndjson")
+
+    analyst: WiktionaryAnalyst = app.state.analyst
+
+    async def finish() -> dict[str, WordResult]:
+        return _add(app, ready, await _analyze_pending(app, ready.pending, body.ui), cache=True)
+
+    # The model starts at once, alongside the quick answer, and runs to the end
+    # even if the reader leaves: the call is paid for, so its answer is cached.
+    model = asyncio.ensure_future(finish())
+    RUNNING.add(model)
+    model.add_done_callback(RUNNING.discard)
+
+    async def lines():
+        quick: dict[str, WordResult] | None = None
+        try:
+            found = await analyst.analyze(ready.pending, body.ui)
+            quick = _add(app, ready, {k: (a, "wiktionary") for k, a in found.items()}, cache=False)
+            yield _response(ready, quick, final=False).model_dump_json() + "\n"
+        except Exception:
+            log.exception("Wiktionary-only analysis failed; waiting for the model")
+        try:
+            words = await asyncio.shield(model)
+        except Exception:
+            log.exception("Analysis failed after the answer had started")
+            words = quick if quick is not None else ready.words
+        yield _response(ready, words).model_dump_json() + "\n"
+
+    # No buffering on the way (proxies), so the first line shows at once.
+    return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @app.get("/", include_in_schema=False)

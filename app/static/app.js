@@ -10,7 +10,7 @@ const STRINGS = {
     auto: "Detectar", spanish: "Español", english: "Inglés", tryLabel: "Prueba:", legend: "Leyenda",
     footer: 'Etimologías de <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es">CC BY-SA 4.0</a>), estructuradas con IA (Claude o Gemini) cuando está disponible. Para citar en un trabajo académico, verifica en un diccionario etimológico.',
     kinds: { prefix: "Prefijo", root: "Raíz", suffix: "Sufijo", ending: "Terminación", infix: "Infijo", interfix: "Interfijo", combining_form: "Elemento compositivo" },
-    loading: "Consultando Wiktionary y analizando…", done: (n) => n === 1 ? "1 palabra analizada." : `${n} palabras analizadas.`,
+    loading: "Consultando Wiktionary y analizando…", improving: "La IA está redactando la explicación; mientras, lo que dice Wiktionary…", done: (n) => n === 1 ? "1 palabra analizada." : `${n} palabras analizadas.`,
     literal: "Sentido literal", meaning: "Significado actual", explanation: "Cómo llegó a significarlo", history: "Historia",
     etymology: "Etimología según Wiktionary", engine: { claude: "Claude + Wiktionary", gemini: "Gemini + Wiktionary", wiktionary: "Solo Wiktionary" },
     engineTitle: {
@@ -44,7 +44,7 @@ const STRINGS = {
     auto: "Detect", spanish: "Spanish", english: "English", tryLabel: "Try:", legend: "Legend",
     footer: 'Etymologies from <a href="https://www.wiktionary.org/">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), structured with AI (Claude or Gemini) when available. Before citing in academic work, check an etymological dictionary.',
     kinds: { prefix: "Prefix", root: "Root", suffix: "Suffix", ending: "Ending", infix: "Infix", interfix: "Interfix", combining_form: "Combining form" },
-    loading: "Reading Wiktionary and analyzing…", done: (n) => n === 1 ? "1 word analyzed." : `${n} words analyzed.`,
+    loading: "Reading Wiktionary and analyzing…", improving: "The AI is writing the explanation; meanwhile, what Wiktionary says…", done: (n) => n === 1 ? "1 word analyzed." : `${n} words analyzed.`,
     literal: "Literal sense", meaning: "Current meaning", explanation: "How it came to mean this", history: "History",
     etymology: "Etymology according to Wiktionary", engine: { claude: "Claude + Wiktionary", gemini: "Gemini + Wiktionary", wiktionary: "Wiktionary only" },
     engineTitle: {
@@ -77,6 +77,7 @@ const state = {
   ui: localStorage.getItem("etymon.ui") || ((navigator.language || "es").toLowerCase().startsWith("es") ? "es" : "en"),
   lang: "auto",
   last: null, // last response, analysed again when the interface language changes
+  search: 0, // number of the latest search: a slower, older answer must not replace it
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -123,6 +124,9 @@ function setStatus(text, isError = false) {
 async function analyze(text) {
   text = text.trim();
   if (!text) return setStatus(t().errors.empty, true);
+  const search = ++state.search;
+  const current = () => search === state.search;
+  let latest = null; // this search's last answer
   // Shareable address: /w/<words>, which launchers can build (https://…/w/{query}).
   const url = new URL(location.href);
   url.pathname = `/w/${encodeURIComponent(text)}`;
@@ -142,26 +146,60 @@ async function analyze(text) {
     const response = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, lang: state.lang, ui: state.ui }),
+      body: JSON.stringify({ text, lang: state.lang, ui: state.ui, stream: true }),
     });
-    const data = await response.json().catch(() => ({}));
+    if (!current()) return;
     if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
       const code = typeof data.detail === "string" ? data.detail : "unknown";
       $("#cards").replaceChildren();
       return setStatus(t().errors[code] || t().errors.unknown, true);
     }
-    state.last = data;
-    render(data);
+    // JSON lines: maybe a quick Wiktionary-only answer, then the final one.
+    for await (const data of jsonLines(response)) {
+      if (!current()) return;
+      state.last = latest = data;
+      render(data, !data.final);
+      button.disabled = false; // the quick cards are there: a new search may start
+    }
+    if (!latest) throw new Error("empty answer");
   } catch {
-    $("#cards").replaceChildren();
-    setStatus(t().errors.network, true);
+    if (!current()) return;
+    if (!latest) {
+      $("#cards").replaceChildren();
+      setStatus(t().errors.network, true);
+    } else if (!latest.final) {
+      // The quick answer stays when the final one never comes.
+      $("#cards").classList.remove("provisional");
+      $("#cards").removeAttribute("aria-busy");
+      setStatus(t().errors.unavailable, true);
+    }
   } finally {
-    button.disabled = false;
+    if (current()) button.disabled = false;
   }
 }
 
+/** Each JSON object of a newline-delimited stream, as it arrives. */
+async function* jsonLines(response) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    let newline;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (line) yield JSON.parse(line);
+    }
+    if (done) break;
+  }
+  if (buffer.trim()) yield JSON.parse(buffer);
+}
+
 // --- Results ----------------------------------------------------------------
-function render(data) {
+function render(data, provisional = false) {
   const s = t();
   const keys = [...new Set(data.tokens.filter((tk) => tk.analyzed).map((tk) => tk.key))];
   const shown = keys.filter((k) => data.words[k]);
@@ -178,12 +216,18 @@ function render(data) {
     sentence.hidden = true;
   }
 
+  // Keep keyboard focus on the same card when the final answer replaces the quick one.
+  const focusedCard = document.activeElement?.closest?.("#cards .card")?.id;
   $("#cards").replaceChildren(...shown.map((k) => card(data.words[k])));
+  if (focusedCard) document.getElementById(focusedCard)?.focus();
   resized.disconnect();
   $$("#cards .tree").forEach((tree) => resized.observe(tree)); // draws the wires now and on every resize
   document.fonts?.ready.then(() => $$("#cards .tree").forEach(wire));
 
-  const messages = [s.done(shown.length)];
+  $("#cards").classList.toggle("provisional", provisional);
+  if (provisional) $("#cards").setAttribute("aria-busy", "true");
+  else $("#cards").removeAttribute("aria-busy");
+  const messages = [provisional ? s.improving : s.done(shown.length)];
   if (data.truncated) messages.push(s.truncated(data.max_words));
   const fixed = Object.entries(data.corrections || {});
   if (fixed.length) messages.push(s.corrections(fixed.map(([typed, word]) => `${typed} → ${word}`).join(", "))); // read out by screen readers
@@ -201,7 +245,7 @@ function card(w) {
 
   return h(
     "article",
-    { class: "card", id: `w-${encodeURIComponent(w.word)}`, lang: w.language },
+    { class: "card", id: `w-${encodeURIComponent(w.word)}`, lang: w.language, tabindex: "-1" },
     h(
       "div",
       { class: "card-top", lang: state.ui },

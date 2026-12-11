@@ -47,7 +47,7 @@ class GeminiEtymologist:
     """Asks Gemini for the breakdown of a list of words; raises EtymologyError like Etymologist."""
 
     def __init__(
-        self, http: httpx.AsyncClient, api_key: str, model: str, thinking_level: str = "", max_tokens: int = 16000
+        self, http: httpx.AsyncClient, api_key: str, model: str, thinking_level: str = "default", max_tokens: int = 16000
     ) -> None:
         self._http = http
         self._key = api_key
@@ -62,7 +62,7 @@ class GeminiEtymologist:
             "responseJsonSchema": ANALYSIS_SCHEMA,
             "maxOutputTokens": self._max_tokens,
         }
-        if self._thinking_level:
+        if self._thinking_level and self._thinking_level != "default":
             config["thinkingConfig"] = {"thinkingLevel": self._thinking_level.upper()}
         body = {
             "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
