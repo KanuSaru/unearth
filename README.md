@@ -1,0 +1,83 @@
+# Etymon
+
+[![tests](https://github.com/KanuSaru/etymon/actions/workflows/tests.yml/badge.svg)](https://github.com/KanuSaru/etymon/actions/workflows/tests.yml)
+
+*Read in [Spanish](README.es.md).*
+
+Etymon breaks English and Spanish words into their etymological parts (prefixes, roots, suffixes, inflectional endings) and explains what each part meant, so that anyone can understand a word through its origin. Type a word or a whole sentence in the search bar; every content word gets a card with:
+
+- the word split into coloured parts, each with its source language, original form and meaning;
+- the literal sense of the parts read together (*presidente*: "the one who sits in front");
+- the current meaning and how the literal sense led to it;
+- the chain of forms from the oldest attested one to today's word;
+- links to the Wiktionary entries it is based on, and a warning when part of the analysis is not backed by them.
+
+It is meant for classrooms and academic work: answers cite their sources, say how confident they are, and can be copied as plain text.
+
+## How it works
+
+```
+browser ──POST /api/analyze──▶ FastAPI
+                                 ├─ split the text, drop function words (el, the, of…)
+                                 ├─ Wiktionary (MediaWiki Action API, wikitext, ≤50 pages per request)
+                                 │    English Wiktionary for every word; inflected forms followed to their lemma
+                                 │    Spanish Wiktionary as well for Spanish words
+                                 └─ Claude (one call per request, structured JSON output)
+                                      reads the etymology templates and writes the breakdown
+```
+
+1. **Words.** The text is split into words; articles, prepositions and other function words are shown but not analysed. With *Detect*, the language comes from Spanish-only letters and function words, or, for a lone word, from which language has a Wiktionary entry (both: the interface language wins).
+2. **Sources.** The app fetches the words' pages as wikitext, up to 50 per request, so a sentence costs at most three requests. It keeps the etymology and definition lines of the right language and drops pronunciation, quotations and translations. A form such as *corriendo* points to its lemma *correr*, whose page is fetched instead.
+3. **Analysis.** Claude receives every word with its excerpts in one request and answers with JSON validated against a Pydantic schema (`app/etymology.py`). The prompt asks it to base the analysis on the excerpts and to flag anything it adds from general knowledge (`sourced: false`, lower confidence).
+4. **Cache.** Wiktionary pages and finished analyses are kept in memory for a week, so a repeated word costs nothing. An analysis made while Wiktionary was failing is not cached.
+
+## Run it locally
+
+Python 3.11 or later.
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+ant auth login            # or put ANTHROPIC_API_KEY in .env (see .env.example)
+uvicorn app.main:app --reload
+```
+
+Open http://localhost:8000. The API is documented at `/api/docs`.
+
+Tests run without network access or Claude (Wiktionary is mocked with respx, Claude with a fake client):
+
+```bash
+pytest
+```
+
+## Configuration
+
+Every setting is an environment variable (or a line in `.env`); see `app/config.py`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | – | Claude credentials (or an `ant auth login` profile) |
+| `CLAUDE_MODEL` | `claude-opus-5-5` | Model used for the analysis |
+| `CLAUDE_EFFORT` | `medium` | Thinking effort: `low` is faster and cheaper, `high` more thorough |
+| `CLAUDE_FALLBACKS` | `true` | Retry declined requests on Anthropic's recommended fallback model |
+| `WIKTIONARY_USER_AGENT` | `etymon/0.1 (educational etymology tool)` | **Add a contact URL or email for a deployment**: Wikimedia allows 200 requests a minute to identified clients and 10 to the rest |
+| `MAX_WORDS` | `8` | Content words analysed per request |
+| `MAX_INPUT_CHARS` | `200` | Longest accepted input |
+| `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | `20` / `600` | Analyses per IP per window |
+| `DAILY_REQUESTS_PER_IP` | `100` | Analyses per IP in any 24 hours |
+| `DAILY_LLM_CALLS` | `500` | Claude calls per UTC day for the whole server (0 = no cap) |
+| `TRUSTED_PROXY_HOPS` | `1` in production, else `0` | Proxies in front of the app, to read the client IP |
+
+## Deploy
+
+`render.yaml` is a Render Blueprint for the Docker image on the free plan. It asks for `ANTHROPIC_API_KEY` and `WIKTIONARY_USER_AGENT` on the first deploy. Rate limits and caches live in memory, which suits the single instance it runs.
+
+## Limits
+
+- The analysis is only as good as Wiktionary's entry and the model's reading of it. Cards say when they go beyond the sources; for academic citations, check an etymological dictionary (for Spanish, the DLE and Corominas; for English, the OED or Etymonline).
+- Wiktionary covers common words well; rare, technical or very recent words may have no entry, and then the card is marked as unsourced.
+- Morpheme boundaries follow the modern spelling; spelling changes such as Latin *in-* + *mortalis* → *immortalis* are explained in a note.
+
+## Credits and licence
+
+Etymologies and definitions come from [Wiktionary](https://www.wiktionary.org/), available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); each card links to its pages. The code is under the MIT licence (see `LICENSE`).

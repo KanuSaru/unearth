@@ -1,0 +1,24 @@
+# Render Blueprint: deploys the Docker image as a free web service.
+# The free plan sleeps after 15 minutes idle and has no disk: the caches start
+# empty after each restart, which only costs a few extra lookups.
+
+services:
+  - type: web
+    name: etymon
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true            # every push to main redeploys
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: ANTHROPIC_API_KEY
+        sync: false             # asked for on the first deploy
+      - key: WIKTIONARY_USER_AGENT
+        sync: false             # e.g. "etymon/0.1 (https://github.com/<you>/etymon)": Wikimedia's rate limit needs contact details
+      - key: DAILY_LLM_CALLS
+        value: "500"            # cost guard: Claude calls per UTC day
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"              # Render's proxy appends the client IP to X-Forwarded-For
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"              # only Render's proxy reaches the app

@@ -1,0 +1,195 @@
+"""Turning Wiktionary's etymologies into a structured breakdown with Claude.
+
+One request covers every word of the input. Claude reads the Wiktionary
+excerpts (wikitext) and answers with a JSON object that matches ``Analysis``:
+the word cut into prefixes, roots and suffixes, each with its origin and
+meaning, plus a literal meaning, a short definition and the word's history.
+"""
+
+import logging
+from dataclasses import dataclass
+from typing import Literal
+
+import anthropic
+from pydantic import BaseModel, Field, ValidationError
+
+from app.text import Lang
+from app.wiktionary import Entry
+
+log = logging.getLogger(__name__)
+
+UiLang = Literal["en", "es"]
+
+
+class Part(BaseModel):
+    """One morpheme of the word."""
+
+    segment: str = Field(description="The morpheme as spelled in the analysed word, e.g. 'bio' or 'dad'.")
+    kind: Literal["prefix", "root", "suffix", "infix", "interfix", "ending", "combining_form"]
+    origin_language: str = Field(description="Language the morpheme comes from, named in the reader's language.")
+    origin_form: str = Field(description="Its form in that language, e.g. 'prae' or 'βίος (bíos)'.")
+    meaning: str = Field(description="What it meant, in a few words.")
+
+
+class Step(BaseModel):
+    """One stage in the word's history."""
+
+    language: str
+    form: str
+    gloss: str
+
+
+class WordAnalysis(BaseModel):
+    """The etymological breakdown of one word."""
+
+    word: str = Field(description="The word exactly as given in the request.")
+    lemma: str
+    is_word: bool = Field(description="False when this is not a word of the stated language.")
+    parts: list[Part]
+    literal_meaning: str
+    definition: str
+    explanation: str
+    history: list[Step] = Field(description="Oldest stage first, ending with the modern word.")
+    confidence: Literal["high", "medium", "low"]
+    sourced: bool = Field(description="True when the Wiktionary excerpts support the breakdown.")
+    note: str = Field(description="Caveats: spelling changes, disputed origins. Empty when none.")
+
+
+class Analysis(BaseModel):
+    words: list[WordAnalysis]
+
+
+LANGUAGE_NAMES = {"en": "English", "es": "Spanish"}
+
+SYSTEM_PROMPT = """\
+You are an etymologist writing for students and the general public. For each word you receive, \
+explain where it comes from by breaking it into its parts (prefixes, roots, suffixes, endings), so \
+that anyone can grasp the word's sense from its etymology.
+
+Each word comes with excerpts from Wiktionary in raw wikitext. Read etymology templates as an \
+expert would: {{inh|es|la|currere}} means "inherited from Latin currere", {{der|...}} "derived from", \
+{{bor|...}} "borrowed from", {{af|en|bio-|degradable}} or {{prefix|...}} / {{suffix|...}} give the \
+word's parts, and {{etimología|la|praesidens}} on Spanish Wiktionary means "from Latin praesidens".
+
+How to write the breakdown:
+- Segment the word exactly as given, in order: the segments joined together must spell the word \
+(ignoring case). An inflected form keeps its inflection as an "ending" part (corriendo = corr + \
+iendo). When the modern spelling changed a part (in- became im- in "immortal"), segment by the \
+modern spelling and explain the change in the note.
+- A word with no internal structure is a single "root" part; still give its origin.
+- For each part give the language it comes from, its form there and its meaning. Name languages \
+and write every explanation in the reader's language.
+- literal_meaning: what the parts say when read together ("the one who sits in front").
+- definition: the current meaning in one plain sentence.
+- explanation: two to four sentences on how the literal sense led to today's meaning.
+- history: the chain of forms, oldest first, ending with the modern word; at most six steps.
+- Base the analysis on the excerpts. When they are missing or silent on a point, you may rely on \
+well-established scholarship, but then set sourced to false and lower the confidence. Never invent \
+a form or an origin: when the origin is unknown or disputed, say so in the note and set confidence \
+to low.
+- If an item is not a word of the stated language, set is_word to false and leave the parts empty.
+
+Return one entry per word, in the order received, with "word" copied exactly."""
+
+
+class EtymologyError(Exception):
+    """Claude could not produce an analysis."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass
+class WordRequest:
+    """A word to analyse, with its language, lemma and Wiktionary sources."""
+
+    word: str
+    lang: Lang
+    lemma: str
+    entries: list[Entry]
+
+
+def build_prompt(words: list[WordRequest], ui: UiLang) -> str:
+    """The user message: the reader's language, then each word and its sources."""
+    blocks = [f"Reader's language: {LANGUAGE_NAMES[ui]}.", ""]
+    for item in words:
+        blocks.append(f'<word text="{item.word}" language="{LANGUAGE_NAMES[item.lang]}" lemma="{item.lemma}">')
+        if not item.entries:
+            blocks.append("(No Wiktionary entry was found.)")
+        for entry in item.entries:
+            blocks.append(f'<source site="{entry.site}" page="{entry.title}">\n{entry.text}\n</source>')
+        blocks.append("</word>")
+    return "\n".join(blocks)
+
+
+class Etymologist:
+    """Asks Claude for the breakdown of a list of words."""
+
+    def __init__(
+        self,
+        client: anthropic.AsyncAnthropic,
+        model: str,
+        effort: str = "medium",
+        max_tokens: int = 16000,
+        fallbacks: bool = True,
+    ) -> None:
+        self._client = client
+        self._model = model
+        self._effort = effort
+        self._max_tokens = max_tokens
+        self._fallbacks = fallbacks
+
+    async def analyze(self, words: list[WordRequest], ui: UiLang) -> dict[str, WordAnalysis]:
+        """The analysis of each word, keyed by the word as given."""
+        extra: dict = {}
+        if self._fallbacks:
+            # On a declined request, the API retries on Anthropic's recommended
+            # fallback model inside the same call.
+            extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+        try:
+            response = await self._client.beta.messages.parse(
+                model=self._model,
+                max_tokens=self._max_tokens,
+                system=SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": build_prompt(words, ui)}],
+                thinking={"type": "adaptive"},
+                output_config={"effort": self._effort},
+                output_format=Analysis,
+                **extra,
+            )
+        except anthropic.RateLimitError as exc:
+            log.warning("Claude rate limit: %s", exc)
+            raise EtymologyError("busy") from exc
+        except anthropic.APIConnectionError as exc:
+            log.warning("Claude unreachable: %s", exc)
+            raise EtymologyError("unavailable") from exc
+        except anthropic.APIStatusError as exc:
+            log.error("Claude API error %s: %s", exc.status_code, exc.message)
+            raise EtymologyError("unavailable") from exc
+        except ValidationError as exc:
+            # parse() validates the JSON itself: a cut-off answer (max_tokens) or a
+            # refusal with partial text fails here.
+            log.error("Claude answer did not match the schema: %s", exc.errors()[:3])
+            raise EtymologyError("incomplete") from exc
+        except anthropic.AnthropicError as exc:  # e.g. no credentials configured
+            log.error("Claude client error: %s", exc)
+            raise EtymologyError("unavailable") from exc
+
+        if response.stop_reason == "refusal":
+            log.info("Claude declined: %s", response.stop_details)
+            raise EtymologyError("refused")
+        if response.stop_reason == "max_tokens" or response.parsed_output is None:
+            log.error("Claude answer incomplete (stop_reason=%s)", response.stop_reason)
+            raise EtymologyError("incomplete")
+
+        results = {}
+        expected = {w.word for w in words}
+        for analysis in response.parsed_output.words:
+            if analysis.word not in expected:
+                continue
+            joined = "".join(p.segment for p in analysis.parts).lower()
+            if analysis.parts and joined != analysis.word.lower():
+                log.info("Segments of %r spell %r", analysis.word, joined)
+            results[analysis.word] = analysis
+        return results
