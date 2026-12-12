@@ -97,6 +97,19 @@ Tests run without network access or Claude (Wiktionary is mocked with respx, Cla
 pytest
 ```
 
+## Measuring the engines
+
+`evals/words.json` holds 55 words (27 Spanish, 28 English) with the breakdowns counted as right: prefixes, suffixes, combining forms, inflected forms, compounds, accents, and a few words with no internal structure. Both the first-layer cut (*anti* + *constitucional*) and deeper ones (*anti* + *constitu* + *cion* + *al*) are accepted; segments must spell the word as written, so *tele* + *fono* is wrong for *teléfono*.
+
+```bash
+python -m evals.run wiktionary                              # no key needed
+python -m evals.run gemini --model gemini-3.5-flash-lite    # GEMINI_API_KEY from the environment or .env
+python -m evals.run gemini --model gemini-3.8-flash --thinking low
+python -m evals.run claude                                  # ANTHROPIC_API_KEY; costs money
+```
+
+Each word is sent alone with the Wiktionary excerpts the app would send, saved in `evals/cache/` (committed, so every engine and every clone reads the same sources; `--refresh` fetches them again). The run prints, per word, what came back, and at the end the share right, the boundary F1 (partial credit for cut points that match), the answers whose segments don't spell the word, failures and timings. Results are kept in `evals/results/`. If a free-tier daily quota runs out mid-run, the words done so far are saved in a file ending in `-partial`; runs with `--only` end in `-subset`.
+
 ## Configuration
 
 Every setting is an environment variable (or a line in `.env`); see `app/config.py`.

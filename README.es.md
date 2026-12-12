@@ -97,6 +97,19 @@ Los tests corren sin red ni Claude (Wiktionary se simula con respx y Claude con 
 pytest
 ```
 
+## Medir los motores
+
+`evals/words.json` tiene 55 palabras (27 en español, 28 en inglés) con las divisiones que cuentan como correctas: prefijos, sufijos, formas combinantes, formas flexionadas, compuestos, tildes y algunas palabras sin estructura interna. Se acepta tanto el primer corte (*anti* + *constitucional*) como los más profundos (*anti* + *constitu* + *cion* + *al*); las partes deben formar la palabra tal como se escribe, así que *tele* + *fono* es incorrecto para *teléfono*.
+
+```bash
+python -m evals.run wiktionary                              # sin clave
+python -m evals.run gemini --model gemini-3.5-flash-lite    # GEMINI_API_KEY del entorno o de .env
+python -m evals.run gemini --model gemini-3.8-flash --thinking low
+python -m evals.run claude                                  # ANTHROPIC_API_KEY; cuesta dinero
+```
+
+Cada palabra se envía sola con los extractos de Wiktionary que mandaría la app, guardados en `evals/cache/` (en el repositorio, para que todos los motores y todas las copias lean las mismas fuentes; `--refresh` los vuelve a descargar). La ejecución muestra, palabra por palabra, lo que llegó, y al final el porcentaje de aciertos, el F1 de cortes (crédito parcial por los cortes que coinciden), las respuestas cuyas partes no forman la palabra, los fallos y los tiempos. Los resultados quedan en `evals/results/`. Si la cuota diaria gratuita se acaba a mitad de la ejecución, las palabras hechas se guardan en un archivo que termina en `-partial`; las ejecuciones con `--only` terminan en `-subset`.
+
 ## Configuración
 
 Cada ajuste es una variable de entorno (o una línea en `.env`); ver `app/config.py`.

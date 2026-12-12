@@ -1,0 +1,964 @@
+{
+ "engine": "wiktionary",
+ "model": "templates",
+ "partial": false,
+ "summary": {
+  "words": 55,
+  "right": 0.7090909090909091,
+  "boundary_f1": 0.7090909090909091,
+  "misspelt": 0,
+  "failed": 0,
+  "median_seconds": 0.12,
+  "max_seconds": 1.25
+ },
+ "records": [
+  {
+   "word": "anticonstitucional",
+   "lang": "es",
+   "tags": [
+    "prefix",
+    "suffix",
+    "long"
+   ],
+   "got": [
+    "anti",
+    "constitucional"
+   ],
+   "error": null,
+   "seconds": 1.25,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "biodegradable",
+   "lang": "es",
+   "tags": [
+    "prefix",
+    "suffix",
+    "combining_form"
+   ],
+   "got": [
+    "bio",
+    "degradable"
+   ],
+   "error": null,
+   "seconds": 0.3,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "presidente",
+   "lang": "es",
+   "tags": [
+    "suffix"
+   ],
+   "got": [
+    "presid",
+    "ente"
+   ],
+   "error": null,
+   "seconds": 0.33,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "inmortalidad",
+   "lang": "es",
+   "tags": [
+    "prefix",
+    "suffix"
+   ],
+   "got": [
+    "inmortalidad"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "desconfianza",
+   "lang": "es",
+   "tags": [
+    "prefix",
+    "suffix"
+   ],
+   "got": [
+    "des",
+    "confianza"
+   ],
+   "error": null,
+   "seconds": 0.24,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "incomprensible",
+   "lang": "es",
+   "tags": [
+    "prefix",
+    "suffix",
+    "spelling_change"
+   ],
+   "got": [
+    "incomprensible"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "prometió",
+   "lang": "es",
+   "tags": [
+    "inflected",
+    "prefix"
+   ],
+   "got": [
+    "promet",
+    "ió"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "arqueología",
+   "lang": "es",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "arqueología"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "corriendo",
+   "lang": "es",
+   "tags": [
+    "inflected"
+   ],
+   "got": [
+    "corr",
+    "iendo"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "filosofía",
+   "lang": "es",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "filosofía"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "democracia",
+   "lang": "es",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "demo",
+    "cracia"
+   ],
+   "error": null,
+   "seconds": 0.25,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "teléfono",
+   "lang": "es",
+   "tags": [
+    "combining_form",
+    "accent"
+   ],
+   "got": [
+    "teléfono"
+   ],
+   "error": null,
+   "seconds": 0.22,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "geografía",
+   "lang": "es",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "geografía"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "subterráneo",
+   "lang": "es",
+   "tags": [
+    "prefix",
+    "accent"
+   ],
+   "got": [
+    "subterráneo"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "reescribir",
+   "lang": "es",
+   "tags": [
+    "prefix",
+    "verb"
+   ],
+   "got": [
+    "re",
+    "escribir"
+   ],
+   "error": null,
+   "seconds": 0.3,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "deshacer",
+   "lang": "es",
+   "tags": [
+    "prefix",
+    "verb"
+   ],
+   "got": [
+    "des",
+    "hacer"
+   ],
+   "error": null,
+   "seconds": 0.25,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "panadería",
+   "lang": "es",
+   "tags": [
+    "suffix"
+   ],
+   "got": [
+    "panad",
+    "ería"
+   ],
+   "error": null,
+   "seconds": 0.24,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "hipopótamo",
+   "lang": "es",
+   "tags": [
+    "combining_form",
+    "accent"
+   ],
+   "got": [
+    "hipopótamo"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "automóvil",
+   "lang": "es",
+   "tags": [
+    "combining_form",
+    "accent"
+   ],
+   "got": [
+    "auto",
+    "móvil"
+   ],
+   "error": null,
+   "seconds": 0.25,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "sacapuntas",
+   "lang": "es",
+   "tags": [
+    "compound"
+   ],
+   "got": [
+    "saca",
+    "puntas"
+   ],
+   "error": null,
+   "seconds": 0.26,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "cantábamos",
+   "lang": "es",
+   "tags": [
+    "inflected",
+    "accent"
+   ],
+   "got": [
+    "cant",
+    "ábamos"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "árbol",
+   "lang": "es",
+   "tags": [
+    "simple"
+   ],
+   "got": [
+    "árbol"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "mesa",
+   "lang": "es",
+   "tags": [
+    "simple"
+   ],
+   "got": [
+    "mesa"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "libertad",
+   "lang": "es",
+   "tags": [
+    "suffix"
+   ],
+   "got": [
+    "liber",
+    "tad"
+   ],
+   "error": null,
+   "seconds": 0.24,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "microscopio",
+   "lang": "es",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "micro",
+    "scopio"
+   ],
+   "error": null,
+   "seconds": 0.21,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "imposible",
+   "lang": "es",
+   "tags": [
+    "prefix",
+    "spelling_change"
+   ],
+   "got": [
+    "imposible"
+   ],
+   "error": null,
+   "seconds": 0.28,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "amabilidad",
+   "lang": "es",
+   "tags": [
+    "suffix"
+   ],
+   "got": [
+    "amabilidad"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "philosophy",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "philo",
+    "sophy"
+   ],
+   "error": null,
+   "seconds": 0.12,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "unbelievable",
+   "lang": "en",
+   "tags": [
+    "prefix",
+    "suffix",
+    "spelling_change"
+   ],
+   "got": [
+    "un",
+    "believable"
+   ],
+   "error": null,
+   "seconds": 0.14,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "hippopotamus",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "hippopotamus"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "biology",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "bio",
+    "logy"
+   ],
+   "error": null,
+   "seconds": 0.13,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "democracy",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "demo",
+    "cracy"
+   ],
+   "error": null,
+   "seconds": 0.12,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "telephone",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "tele",
+    "phone"
+   ],
+   "error": null,
+   "seconds": 0.12,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "happiness",
+   "lang": "en",
+   "tags": [
+    "suffix",
+    "spelling_change"
+   ],
+   "got": [
+    "happi",
+    "ness"
+   ],
+   "error": null,
+   "seconds": 0.17,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "unhappiness",
+   "lang": "en",
+   "tags": [
+    "prefix",
+    "suffix",
+    "spelling_change"
+   ],
+   "got": [
+    "unhappi",
+    "ness"
+   ],
+   "error": null,
+   "seconds": 0.1,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "disagreement",
+   "lang": "en",
+   "tags": [
+    "prefix",
+    "suffix"
+   ],
+   "got": [
+    "dis",
+    "agreement"
+   ],
+   "error": null,
+   "seconds": 0.13,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "transportation",
+   "lang": "en",
+   "tags": [
+    "prefix",
+    "suffix"
+   ],
+   "got": [
+    "transport",
+    "ation"
+   ],
+   "error": null,
+   "seconds": 0.16,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "unearth",
+   "lang": "en",
+   "tags": [
+    "prefix"
+   ],
+   "got": [
+    "un",
+    "earth"
+   ],
+   "error": null,
+   "seconds": 0.13,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "president",
+   "lang": "en",
+   "tags": [
+    "suffix"
+   ],
+   "got": [
+    "president"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "manuscript",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "manuscript"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "astronaut",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "astro",
+    "naut"
+   ],
+   "error": null,
+   "seconds": 0.11,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "sympathy",
+   "lang": "en",
+   "tags": [
+    "prefix",
+    "spelling_change"
+   ],
+   "got": [
+    "sym",
+    "pathy"
+   ],
+   "error": null,
+   "seconds": 0.12,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "bicycle",
+   "lang": "en",
+   "tags": [
+    "prefix"
+   ],
+   "got": [
+    "bi",
+    "cycle"
+   ],
+   "error": null,
+   "seconds": 0.15,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "dinosaur",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "dinosaur"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "television",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "tele",
+    "vision"
+   ],
+   "error": null,
+   "seconds": 0.11,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "walked",
+   "lang": "en",
+   "tags": [
+    "inflected"
+   ],
+   "got": [
+    "walked"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "children",
+   "lang": "en",
+   "tags": [
+    "inflected",
+    "irregular"
+   ],
+   "got": [
+    "child",
+    "ren"
+   ],
+   "error": null,
+   "seconds": 0.14,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "dog",
+   "lang": "en",
+   "tags": [
+    "simple"
+   ],
+   "got": [
+    "dog"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "breakfast",
+   "lang": "en",
+   "tags": [
+    "compound"
+   ],
+   "got": [
+    "break",
+    "fast"
+   ],
+   "error": null,
+   "seconds": 0.19,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "misunderstanding",
+   "lang": "en",
+   "tags": [
+    "prefix",
+    "inflected",
+    "compound"
+   ],
+   "got": [
+    "misunderstand",
+    "ing"
+   ],
+   "error": null,
+   "seconds": 0.13,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "irresponsible",
+   "lang": "en",
+   "tags": [
+    "prefix",
+    "suffix",
+    "spelling_change"
+   ],
+   "got": [
+    "ir",
+    "responsible"
+   ],
+   "error": null,
+   "seconds": 0.13,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "deconstruction",
+   "lang": "en",
+   "tags": [
+    "prefix",
+    "suffix"
+   ],
+   "got": [
+    "de",
+    "construction"
+   ],
+   "error": null,
+   "seconds": 0.13,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "goodbye",
+   "lang": "en",
+   "tags": [
+    "opaque",
+    "compound"
+   ],
+   "got": [
+    "good",
+    "bye"
+   ],
+   "error": null,
+   "seconds": 0.14,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "nostalgia",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "nostalgia"
+   ],
+   "error": null,
+   "seconds": 0.0,
+   "right": false,
+   "f1": 0.0,
+   "misspelt": false,
+   "failed": false
+  },
+  {
+   "word": "hydrophobia",
+   "lang": "en",
+   "tags": [
+    "combining_form"
+   ],
+   "got": [
+    "hydro",
+    "phobia"
+   ],
+   "error": null,
+   "seconds": 0.11,
+   "right": true,
+   "f1": 1.0,
+   "misspelt": false,
+   "failed": false
+  }
+ ]
+}
