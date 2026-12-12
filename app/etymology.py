@@ -44,7 +44,11 @@ class WordAnalysis(BaseModel):
 
     word: str = Field(description="The word exactly as given in the request.")
     lemma: str
-    is_word: bool = Field(description="False when this is not a word of the stated language.")
+    is_word: bool = Field(description="True for a word in use in the stated language, standard or colloquial.")
+    usage: Literal["standard", "colloquial", "not_in_use"] = Field(
+        description="standard: general language; colloquial: mainly informal (slang, regional, internet); not_in_use: not a word people use."
+    )
+    usage_note: str = Field(description="Colloquial: where, by whom and since when it is used. Not in use: that it isn't. Else empty.")
     parts: list[Part]
     literal_meaning: str
     definition: str
@@ -87,7 +91,22 @@ and write every explanation in the reader's language.
 well-established scholarship, but then set sourced to false and lower the confidence. Never invent \
 a form or an origin: when the origin is unknown or disputed, say so in the note and set confidence \
 to low.
-- If an item is not a word of the stated language, set is_word to false and leave the parts empty.
+- usage: "standard" for a word of the general language; "colloquial" for one used mainly in \
+informal speech: slang, regional or internet use (guay, chido, rizz, ghosting). A standard word with \
+one slang sense stays "standard". Colloquial words are words: is_word is true, the definition gives \
+the colloquial meaning, and usage_note says where, by whom and since when it is used ("Spain, informal"; \
+"internet slang, early 2020s"). Slang origins are often uncertain: say what is known, put the doubts \
+in the note and lower the confidence. usage_note is empty for standard words.
+- An item that nobody uses but that is built from real parts of the language (a coinage such as \
+"desenamorable" or "unsadden"): set is_word to false and usage to "not_in_use", and still break it \
+into the real prefixes, roots and suffixes it is made of, each with its true origin and meaning. \
+literal_meaning and definition say what it would mean if someone used it; explanation says that it \
+is not an established word and how its parts would combine; usage_note says it is not in use; history is \
+empty, confidence low, sourced false. Use only parts that exist, with the meanings they really have; \
+never give it a history or an origin of its own. A word with a Wiktionary entry of its own in \
+the stated language is in use, however rare: it is not "not_in_use".
+- An item with no real parts (asdfg), or a word of another language: is_word false, usage \
+"not_in_use", parts empty; for a word of another language, name that language in the note.
 
 Return one entry per word, in the order received, with "word" copied exactly."""
 
@@ -134,6 +153,8 @@ def collect(answer: Analysis, words: list[WordRequest]) -> dict[str, WordAnalysi
     spell it (lighter models write "comprender" for the "compren" of
     incomprensible): left out, it is filled from Wiktionary in auto mode rather
     than shown cut wrong. Hyphens around a segment ("des-") are removed first.
+    A word not in use (a coinage) keeps its parts but loses any history, and its
+    confidence is low.
     """
     results = {}
     expected = {w.word for w in words}
@@ -146,6 +167,12 @@ def collect(answer: Analysis, words: list[WordRequest]) -> dict[str, WordAnalysi
         if analysis.parts and joined != analysis.word.lower():
             log.warning("Dropped the analysis of %r: its segments spell %r", analysis.word, joined)
             continue
+        if analysis.usage == "not_in_use" or not analysis.is_word:
+            # A word nobody uses has no history and no sure reading, whatever the model said.
+            analysis.is_word, analysis.usage = False, "not_in_use"
+            analysis.history, analysis.confidence = [], "low"
+            if not analysis.parts:
+                analysis.literal_meaning = ""  # nothing to read literally ("not applicable")
         results[analysis.word] = analysis
     return results
 

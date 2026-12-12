@@ -110,6 +110,9 @@ class AnalyzeRequest(BaseModel):
     # Answer as JSON lines: first the cards read from Wiktionary alone (a second or
     # two), then the model's (tens of seconds) — when a model will be asked.
     stream: bool = False
+    # Analyse the words as typed, without correcting them: a coinage or a slang word
+    # Wiktionary lacks may sit one letter away from a real word (unsadden, unsaddle).
+    exact: bool = False
 
 
 class Source(BaseModel):
@@ -272,7 +275,7 @@ async def _prepare(body: AnalyzeRequest, request: Request) -> Prepared:
     speller: Speller = request.app.state.speller
     capitalised = [t.key for i, t in enumerate(tokens) if t.analyzed and i > 0 and t.text[:1].isupper()]
     names = frozenset(capitalised) - {t.key for t in tokens if not t.text[:1].isupper()}
-    found = await speller.correct(lookups, lang, body.ui, names)
+    found = {} if body.exact else await speller.correct(lookups, lang, body.ui, names)
     suggestions = {typed: Suggestion(word=c.word, language=c.lang) for typed, c in found.items() if not c.sure}
     found = {typed: c for typed, c in found.items() if c.sure}
     corrections = {typed: c.word for typed, c in found.items()}
@@ -436,7 +439,9 @@ PRERENDER = asyncio.Semaphore(2)  # word pages built at once for crawlers: each 
 PRERENDER_SECONDS = 3.0  # the page waits this long at most for its summary
 
 
-async def _summary_words(request: Request, query: str, lang: str | None, ui: Literal["en", "es"]) -> list[WordResult] | None:
+async def _summary_words(
+    request: Request, query: str, lang: str | None, ui: Literal["en", "es"], exact: bool = False
+) -> list[WordResult] | None:
     """The words of a /w/ address as cards, from the cache or Wiktionary alone (no model
     call), for the page's plain-HTML summary: [] when the text has no words, None when
     they couldn't be had in time (two pages already being built, a slow Wiktionary).
@@ -445,7 +450,7 @@ async def _summary_words(request: Request, query: str, lang: str | None, ui: Lit
         return None  # no queue: a burst of word pages never holds the others back
     try:
         async with asyncio.timeout(PRERENDER_SECONDS), PRERENDER:
-            body = AnalyzeRequest(text=query[:1000], lang=lang if lang in ("es", "en") else "auto", ui=ui)
+            body = AnalyzeRequest(text=query[:1000], lang=lang if lang in ("es", "en") else "auto", ui=ui, exact=exact)
             ready = await _prepare(body, request)
             analyses = {}
             if ready.pending:
@@ -471,7 +476,9 @@ def search_form(q: str = "") -> Response:
 
 
 @app.get("/w/{query:path}", include_in_schema=False)
-async def word_page(query: str, request: Request, ui: str | None = None, lang: str | None = None) -> HTMLResponse:
+async def word_page(
+    query: str, request: Request, ui: str | None = None, lang: str | None = None, exact: str | None = None
+) -> HTMLResponse:
     """/w/árbol or /w/el presidente: the page for those words, which the script analyses.
 
     Meant for launchers (Raycast, Alfred, ueli), browser keyword searches and
@@ -480,7 +487,7 @@ async def word_page(query: str, request: Request, ui: str | None = None, lang: s
     """
     query = query.replace("+", " ").strip()  # some launchers send spaces as +
     reader = seo.pick_ui(ui, request.headers.get("accept-language"))
-    words = await _summary_words(request, query, lang, reader) if query else []
+    words = await _summary_words(request, query, lang, reader, exact == "1") if query else []
     word_lang = lang if lang in ("es", "en") else None
     page = seo.page(_base(), reader, f"/w/{quote(query)}", query=query, word_lang=word_lang, words=words, explicit_ui=ui in ("es", "en"))
     return _html(page, cache=words is not None)

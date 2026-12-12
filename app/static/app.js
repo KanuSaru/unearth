@@ -24,10 +24,13 @@ const STRINGS = {
     },
     from: "del", lemma: "Forma base", langEs: "español", langEn: "inglés", literally: "literalmente",
     correctedTo: "Resultados para", correctedFrom: "escribiste", didYouMean: "¿Buscabas",
-    corrections: (list) => `Se corrigió: ${list}.`, dragHint: "Arrastra los cuadros · doble clic para devolverlos a su sitio",
+    corrections: (list) => `Se corrigió: ${list}.`, dragHint: "Arrastra las piezas · doble clic para devolverlas a su sitio",
+    exact: (word) => `Buscar «${word}» tal como lo escribiste`,
+    usage: { colloquial: "Coloquial", not_in_use: "No está en uso" },
+    coined: "Nadie usa esta palabra, pero sus partes existen: esto significaría si alguien la usara.",
     confidence: { high: "confianza alta", medium: "confianza media", low: "confianza baja" },
     unsourced: "Wiktionary no respalda todo este análisis: parte se basa en conocimiento general. Contrástalo antes de citarlo.",
-    notWord: "No parece una palabra de este idioma.",
+    notWord: "No parece una palabra de este idioma, ni se puede formar con sus partes.",
     sources: "Fuentes:", noSources: "Sin entrada en Wiktionary.", copy: "Copiar", copied: "Copiado",
     truncated: (n) => `Solo se analizaron las primeras ${n} palabras con contenido.`,
     missing: "No se obtuvo análisis para:",
@@ -62,10 +65,13 @@ const STRINGS = {
     },
     from: "from", lemma: "Base form", langEs: "Spanish", langEn: "English", literally: "literally",
     correctedTo: "Showing results for", correctedFrom: "you typed", didYouMean: "Did you mean",
-    corrections: (list) => `Corrected: ${list}.`, dragHint: "Drag the boxes · double-click to put one back",
+    corrections: (list) => `Corrected: ${list}.`, dragHint: "Drag the pieces · double-click to put one back",
+    exact: (word) => `Search for “${word}” as typed`,
+    usage: { colloquial: "Colloquial", not_in_use: "Not in use" },
+    coined: "Nobody uses this word, but its parts are real: this is what it would mean if someone did.",
     confidence: { high: "high confidence", medium: "medium confidence", low: "low confidence" },
     unsourced: "Wiktionary does not back all of this analysis: part of it rests on general knowledge. Check it before citing.",
-    notWord: "This doesn't look like a word of this language.",
+    notWord: "This doesn't look like a word of this language, nor one its parts could make.",
     sources: "Sources:", noSources: "No Wiktionary entry.", copy: "Copy", copied: "Copied",
     truncated: (n) => `Only the first ${n} content words were analyzed.`,
     missing: "No analysis came back for:",
@@ -85,6 +91,7 @@ const state = {
   ui: initialUi(),
   uiInAddress: ["es", "en"].includes(new URLSearchParams(location.search).get("ui")), // keep ?ui= once chosen
   lang: "auto",
+  exact: false, // the words as typed, without spelling correction
   last: null, // last response, analysed again when the interface language changes
   search: 0, // number of the latest search: a slower, older answer must not replace it
 };
@@ -166,6 +173,7 @@ async function analyze(text) {
   setUiParam(url);
   url.hash = "";
   if (state.lang === "auto") url.searchParams.delete("lang"); else url.searchParams.set("lang", state.lang);
+  if (state.exact) url.searchParams.set("exact", "1"); else url.searchParams.delete("exact");
   history.replaceState(null, "", url);
 
   document.body.classList.add("has-results");
@@ -180,7 +188,7 @@ async function analyze(text) {
     const response = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, lang: state.lang, ui: state.ui, stream: true }),
+      body: JSON.stringify({ text, lang: state.lang, ui: state.ui, stream: true, exact: state.exact }),
     });
     if (!current()) return;
     if (!response.ok) {
@@ -295,15 +303,28 @@ function card(w) {
   const parts = w.parts;
   const segments = parts.length ? parts.map((p) => h("span", { class: "seg", style: kindColor(p.kind) }, p.segment)) : [h("span", { class: "seg" }, w.word)];
   const hasNode = w.definition || w.literal_meaning;
+  const coined = !w.is_word && parts.length > 0; // not in use, but built from real parts
+  const usage = w.usage && w.usage !== "standard" && (w.is_word || coined) ? w.usage : null;
 
   return h(
     "article",
-    { class: "card", id: `w-${encodeURIComponent(w.word)}`, lang: w.language, tabindex: "-1" },
+    { class: coined ? "card coined-word" : "card", id: `w-${encodeURIComponent(w.word)}`, lang: w.language, tabindex: "-1" },
     h(
       "div",
       { class: "card-top", lang: state.ui },
       w.corrected_from
-        ? h("p", { class: "corrected" }, `${s.correctedTo} `, h("b", { lang: w.language }, w.word), ` · ${s.correctedFrom} `, h("s", { lang: w.language }, w.corrected_from))
+        ? h(
+            "p",
+            { class: "corrected" },
+            `${s.correctedTo} `,
+            h("b", { lang: w.language }, w.word),
+            ` · ${s.correctedFrom} `,
+            h("s", { lang: w.language }, w.corrected_from),
+            // A coinage or a slang word may sit one letter from a real word: offer it as typed.
+            w.corrected_from.includes(",")
+              ? null
+              : [" · ", h("a", { class: "exact-link", href: exactAddress(), onclick: searchAsTyped }, s.exact(w.corrected_from))]
+          )
         : w.suggestion
           ? h(
               "p",
@@ -318,10 +339,12 @@ function card(w) {
         { class: "badges" },
         h("span", { class: "badge" }, langName),
         // Who wrote it, and for a model its own confidence (a breakdown read from the templates has none).
+        usage ? h("span", { class: `badge ${usage}`, title: w.usage_note || null }, s.usage[usage]) : null,
         h("span", { class: "badge engine", title: s.engineTitle[w.engine] }, s.engine[w.engine] || w.engine),
-        wiktionaryOnly ? null : h("span", { class: `badge ${w.confidence}` }, s.confidence[w.confidence])
+        wiktionaryOnly || !w.is_word ? null : h("span", { class: `badge ${w.confidence}` }, s.confidence[w.confidence])
       )
     ),
+    coined ? h("p", { class: "coined", lang: state.ui }, s.coined) : null,
     // The word, each part bracketed and wired to what it meant, and all of them to what the word means now.
     h(
       "div",
@@ -350,7 +373,8 @@ function card(w) {
             { class: "node", lang: state.ui },
             h("div", { class: "node-word", lang: w.language }, w.lemma || w.word),
             w.literal_meaning ? h("p", { class: "node-literal" }, `${s.literally} «${w.literal_meaning}»`) : null,
-            w.definition ? h("p", { class: "node-def" }, w.definition) : null
+            w.definition ? h("p", { class: "node-def" }, w.definition) : null,
+            usage && w.usage_note ? h("p", { class: "node-usage" }, w.usage_note) : null
           )
         : null,
       document.createElementNS(SVG, "svg"),
@@ -358,8 +382,8 @@ function card(w) {
     ),
     h(
       "div",
-      { lang: state.ui },
-      !w.is_word ? h("p", { class: "unsourced" }, s.notWord) : null,
+      { class: "card-body", lang: state.ui },
+      !w.is_word && !coined ? h("p", { class: "unsourced" }, s.notWord) : null,
       w.explanation ? [h("h3", {}, wiktionaryOnly ? s.etymology : s.explanation), h("p", {}, w.explanation)] : null,
       w.history.length
         ? [
@@ -405,7 +429,9 @@ function wire(tree) {
   const node = $(".node", tree);
   // Where each gloss sits in the layout (offsetTop ignores animations and drags).
   const oneRow = new Set(glosses.map((g) => g.offsetTop)).size <= 1;
+  const flipped = tree.classList.contains("wired") !== oneRow;
   tree.classList.toggle("wired", oneRow);
+  if (flipped) follow(tree, 500); // the parts glide to their new heights: the wires follow them
   if (!oneRow) tree.querySelectorAll(".movable").forEach(putBack); // a list has no room for moved boxes
   const box = tree.getBoundingClientRect(); // measured after the class, which changes the spacing
   const lines = [];
@@ -511,6 +537,7 @@ async function copy(w, button) {
     ...w.parts.map((p) => `  ${p.segment} (${(s.kinds[p.kind] || p.kind).toLowerCase()}): ${s.from} ${p.origin_language} ${p.origin_form}, "${p.meaning}"`),
     w.literal_meaning && `${s.literal}: ${w.literal_meaning}`,
     w.definition && `${s.meaning}: ${w.definition}`,
+    w.usage && w.usage !== "standard" && [s.usage[w.usage], w.usage_note].filter(Boolean).join(": "),
     w.explanation,
     w.history.length && `${s.history}: ${w.history.map((st) => `${st.language} ${st.form}`).join(" → ")}`,
     w.note,
@@ -539,6 +566,22 @@ function queryFromAddress(params) {
   return (params.get("q") || "").trim();
 }
 
+/** The address of the last search with nothing corrected: /w/<text>?exact=1, keeping lang and ui. */
+function exactAddress() {
+  const url = new URL(location.href);
+  url.searchParams.set("exact", "1");
+  return url.pathname + url.search;
+}
+
+/** Analyses the last search again as typed, without correcting any word. */
+function searchAsTyped(e) {
+  e.preventDefault();
+  state.exact = true;
+  const text = state.last?.text || $("#q").value;
+  $("#q").value = text;
+  analyze(text);
+}
+
 function setLang(lang) {
   state.lang = lang;
   $$(".word-lang button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.lang === lang)));
@@ -550,6 +593,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $(".search").addEventListener("submit", (e) => {
     e.preventDefault();
+    state.exact = false; // a new search is corrected as usual
     analyze(input.value);
   });
   $$(".word-lang button").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
@@ -570,6 +614,7 @@ document.addEventListener("DOMContentLoaded", () => {
     b.addEventListener("click", (e) => {
       e.preventDefault(); // a plain link without the script
       input.value = b.textContent;
+      state.exact = false;
       analyze(b.textContent);
     })
   );
@@ -589,6 +634,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const params = new URLSearchParams(location.search);
   if (["es", "en"].includes(params.get("lang"))) setLang(params.get("lang"));
+  state.exact = params.get("exact") === "1";
   const query = queryFromAddress(params);
   if (query) {
     input.value = query;

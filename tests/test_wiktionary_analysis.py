@@ -156,3 +156,33 @@ def test_pointer_definitions_are_skipped_on_both_wiktionaries():
     en = Entry(site=EN_SITE, title="philo-", url="u", text="# {{lb|en|rare}} {{alternative form of|en|phil-}}", has_etymology=False)
     assert sketch(es, "es").definitions == ["Que hace algo."]
     assert sketch(en, "en").definitions == []
+
+
+def test_a_word_whose_first_sense_is_slang_is_colloquial():
+    from app.wiktionary import Entry
+    from app.wiktionary_analysis import _informal, sketch
+
+    assert _informal("{{lb|es|Spain|colloquial}} cool")
+    assert _informal("{{lb|en|slang|originally|AAVE}} charm")
+    assert not _informal("{{lb|en|obsolete}} calmly audacious")
+    assert not _informal("Of a mildly low temperature.")
+    slang = Entry(site=EN_SITE, title="chido", url="u", has_etymology=True,
+                  text="## Adjective\n# {{lb|es|Mexico|colloquial|slang}} cool, awesome")
+    plain = Entry(site=EN_SITE, title="cool", url="u", has_etymology=True,
+                  text="## Adjective\n# Of a mildly low temperature.\n# {{lb|en|slang}} fashionable")
+    assert sketch(slang, "es").informal
+    assert not sketch(plain, "en").informal  # a slang sense further down doesn't make the word slang
+
+
+def test_the_card_of_a_slang_word_says_it_is_colloquial():
+    from app.wiktionary import Entry
+    from app.wiktionary_analysis import sketch
+
+    slang = Entry(site=EN_SITE, title="chido", url="u", has_etymology=True,
+                  text="## Adjective\n# {{lb|es|Mexico|colloquial|slang}} cool, awesome")
+    analyst = WiktionaryAnalyst(None)
+    request = WordRequest(word="chido", lang="es", lemma="chido", entries=[slang])
+    assert analyst._build(request, [sketch(slang, "es")], {}, "es").usage == "colloquial"
+    plain = Entry(site=EN_SITE, title="mesa", url="u", has_etymology=True, text="## Noun\n# table")
+    request = WordRequest(word="mesa", lang="es", lemma="mesa", entries=[plain])
+    assert analyst._build(request, [sketch(plain, "es")], {}, "es").usage == "standard"

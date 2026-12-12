@@ -14,11 +14,13 @@ from app.etymology import Analysis, Part, Step, WordAnalysis  # noqa: E402
 
 def make_analysis(word: str, parts: list[tuple[str, str]] | None = None, **overrides) -> WordAnalysis:
     """A plausible WordAnalysis for ``word``; parts are (segment, kind) pairs."""
-    parts = parts or [(word, "root")]
+    parts = [(word, "root")] if parts is None else parts
     data = dict(
         word=word,
         lemma=word,
         is_word=True,
+        usage="standard",
+        usage_note="",
         parts=[Part(segment=s, kind=k, origin_language="latín", origin_form=s, meaning="significado") for s, k in parts],
         literal_meaning="sentido literal",
         definition="definición",

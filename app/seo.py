@@ -42,7 +42,7 @@ TEXT: dict[UiLang, dict[str, str]] = {
         "introPrefix": "deshacer, sacar de", "introRoot": "tierra, suelo", "introOldEnglish": "inglés antiguo",
         "introLiteral": "literalmente «sacar de la tierra»",
         "introDef": "Desenterrar; sacar a la luz lo que estaba oculto. Eso hace esta página con las palabras: desentierra sus raíces.",
-        "dragHint": "Arrastra los cuadros · doble clic para devolverlos a su sitio",
+        "dragHint": "Arrastra las piezas · doble clic para devolverlas a su sitio",
     },
     "en": {
         "title": "Unearth: the etymology of English and Spanish words",
@@ -59,7 +59,7 @@ TEXT: dict[UiLang, dict[str, str]] = {
         "introPrefix": "undo, take out of", "introRoot": "earth, ground", "introOldEnglish": "Old English",
         "introLiteral": "literally “take out of the earth”",
         "introDef": "To dig up; to bring to light what was hidden. That is what this page does with words: it digs up their roots.",
-        "dragHint": "Drag the boxes · double-click to put one back",
+        "dragHint": "Drag the pieces · double-click to put one back",
     },
 }
 

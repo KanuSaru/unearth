@@ -52,12 +52,16 @@ class Sketch:
     parts: list[RawPart]
     text: str  # the etymology section as plain text
     definitions: list[str]
+    informal: bool = False  # the first definition is labelled slang, colloquial...
 
 
 # Definition templates that only point at another word ({{alternative form of|en|phil-}},
 # {{variante anticuada|-iente}}): no meaning to show.
 POINTER_RE = re.compile(r"( of|^variante.*|^forma .*|^alt form|^alt sp|^alt-sp)$", re.I)
 LABELS = {"lb", "lbl", "label", "sid", "senseid", "csem", "uso", "q", "qualifier"}
+# Labels that make a sense informal: {{lb|es|Spain|colloquial}}, {{lb|en|slang|originally|AAVE}}.
+INFORMAL = {"slang", "colloquial", "informal", "familiar", "vulgar", "internet slang", "text messaging",
+            "coloquial", "jerga", "jergal", "lunfardo", "argot"}
 # "Elemento compositivo sufijado que significa ciencia de..." → "ciencia de..."
 AFFIX_DEFINITION_RE = re.compile(r"^elemento compositivo (?:\w+ )?que (?:significa|indica) ", re.I)
 
@@ -73,6 +77,14 @@ def _is_pointer(line: str) -> bool:
             before = before[: label.start] + before[label.end :]
         return before.strip() == "" and bool(POINTER_RE.search(t.name.strip()))
     return False
+
+
+def _informal(line: str) -> bool:
+    """Whether a definition line carries a label such as slang or colloquial."""
+    return any(
+        t.name.strip().lower() in LABELS and any(a.strip().lower() in INFORMAL for a in t.args)
+        for t in find_templates(line)
+    )
 
 
 def _site_lang(site: str) -> Lang:
@@ -110,9 +122,10 @@ def sketch(entry: Entry | None, lang: Lang) -> Sketch | None:
     site_lang = _site_lang(entry.site)
     text = "\n".join(etymology)
     steps, parts = steps_and_parts(text, lang, entry.site)
-    definitions = [d for d in (render(x, site_lang) for x in raw_definitions if not _is_pointer(x)) if d]
+    senses = [x for x in raw_definitions if not _is_pointer(x)]
+    definitions = [d for d in (render(x, site_lang) for x in senses) if d]
     prose = " ".join(p for p in (render(line, site_lang) for line in etymology) if p)
-    return Sketch(entry.site, steps, parts, prose, definitions)
+    return Sketch(entry.site, steps, parts, prose, definitions, informal=bool(senses) and _informal(senses[0]))
 
 
 def _short(text: str, limit: int = 60) -> str:
@@ -240,7 +253,7 @@ class WiktionaryAnalyst:
         lemma = w.lemma or w.word
         if not sketches:
             return WordAnalysis(
-                word=w.word, lemma=lemma, is_word=True, parts=[], literal_meaning="", definition="",
+                word=w.word, lemma=lemma, is_word=True, usage="standard", usage_note="", parts=[], literal_meaning="", definition="",
                 explanation="", history=[], confidence="low", sourced=False, note="",
             )
         ordered = self._preferred(sketches, w, ui)
@@ -302,6 +315,8 @@ class WiktionaryAnalyst:
         confidence = "high" if found_parts and chain else "medium" if found_parts or chain else "low"
         return WordAnalysis(
             word=w.word, lemma=lemma, is_word=True, parts=parts, literal_meaning=literal,
+            # Spanish Wiktionary's extract keeps no labels: either Wiktionary saying so is enough.
+            usage="colloquial" if any(s.informal for s in sketches) else "standard", usage_note="",
             definition=definition, explanation=explanation, history=history, confidence=confidence,
             sourced=True, note=note,
         )

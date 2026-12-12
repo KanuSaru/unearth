@@ -417,3 +417,13 @@ def test_a_word_cut_wrong_by_the_model_comes_from_wiktionary(client, monkeypatch
     client.messages.analyses["president"] = make_analysis("president", [("pre", "prefix"), ("siding", "root")])
     data = client.post("/api/analyze", json={"text": "president animal", "lang": "en"}).json()
     assert data["words"]["president"]["engine"] == "wiktionary" and data["words"]["animal"]["engine"] == "claude"
+
+
+def test_exact_analyses_the_words_as_typed(client, monkeypatch):
+    """A coinage or slang word one letter from a real word is not swapped for it."""
+    monkeypatch.setattr(settings, "analyzer", "wiktionary")
+    monkeypatch.setitem(PAGES, "presidente", wt.PRESIDENTE_EN)
+    monkeypatch.setitem(PAGES, "presidnete", "==Spanish==\n===Noun===\n# {{misspelling of|es|presidente}}\n")
+    data = client.post("/api/analyze", json={"text": "presidnete", "lang": "es", "exact": True}).json()
+    assert data["corrections"] == {} and list(data["words"]) == ["presidnete"]
+    assert data["words"]["presidnete"]["corrected_from"] is None

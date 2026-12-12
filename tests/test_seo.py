@@ -138,3 +138,15 @@ def test_server_strings_match_the_script():
                 continue
             found = re.search(rf"(?<![\w.]){key}: (['\"])(.*?)\1[,\n]", block)
             assert found and found.group(2) == value, (ui, key)
+
+
+def test_exact_on_a_word_page_keeps_the_word_as_typed(client, monkeypatch):
+    from tests import wikitext as wt
+    from tests.test_api import PAGES
+
+    monkeypatch.setitem(PAGES, "presidente", wt.PRESIDENTE_EN)
+    monkeypatch.setitem(PAGES, "presidnete", "==Spanish==\n===Noun===\n# {{misspelling of|es|presidente}}\n")
+    corrected = client.get("/w/presidnete?lang=es&ui=es").text
+    typed = client.get("/w/presidnete?lang=es&ui=es&exact=1").text
+    assert "<h2>presidente</h2>" in corrected
+    assert "<h2>presidnete</h2>" in typed and "<h2>presidente</h2>" not in typed

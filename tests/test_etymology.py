@@ -82,3 +82,29 @@ def test_segments_lose_stray_hyphens_and_must_spell_the_word(fake_claude):
     result = asyncio.run(Etymologist(client, "m").analyze(words(), "es"))
     assert [p.segment for p in result["corriendo"].parts] == ["corr", "iendo"]
     assert "zzq" not in result  # cut wrong: left for Wiktionary
+
+
+def test_a_word_not_in_use_keeps_its_parts_but_no_history_or_certainty(fake_claude):
+    client, messages = fake_claude
+    messages.analyses["zzq"] = make_analysis(
+        "zzq", [("z", "prefix"), ("zq", "root")], is_word=True, usage="not_in_use", confidence="high"
+    )
+    result = asyncio.run(Etymologist(client, "m").analyze(words(), "es"))
+    coined = result["zzq"]
+    assert [p.segment for p in coined.parts] == ["z", "zq"]
+    assert (coined.is_word, coined.usage, coined.confidence, coined.history) == (False, "not_in_use", "low", [])
+    assert result["corriendo"].history  # a word in use keeps its own
+
+
+def test_prompt_covers_colloquial_and_coined_words():
+    from app.etymology import SYSTEM_PROMPT
+
+    assert '"colloquial"' in SYSTEM_PROMPT and '"not_in_use"' in SYSTEM_PROMPT
+    assert "only parts that exist" in SYSTEM_PROMPT
+
+
+def test_a_non_word_is_marked_not_in_use_and_loses_a_literal_reading_without_parts(fake_claude):
+    client, messages = fake_claude
+    messages.analyses["zzq"] = make_analysis("zzq", [], is_word=False, usage="standard", literal_meaning="not applicable")
+    coined = asyncio.run(Etymologist(client, "m").analyze(words(), "es"))["zzq"]
+    assert (coined.is_word, coined.usage, coined.parts, coined.literal_meaning) == (False, "not_in_use", [], "")

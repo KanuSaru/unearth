@@ -20,7 +20,7 @@ log = logging.getLogger("unearth.store")
 
 # Bump when a stored card would no longer fit WordResult or the prompt changes
 # enough that old answers should be rebuilt: older rows are then ignored.
-CARD_VERSION = 1
+CARD_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS cards (
