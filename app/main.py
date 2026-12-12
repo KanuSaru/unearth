@@ -17,10 +17,11 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from app import seo
 from app.cache import TTLCache
+from app.store import PostgresStore, Store
 from app.config import settings
 from app.etymology import Etymologist, EtymologyError, WordAnalysis, WordRequest
 from app.gemini import GeminiEtymologist
@@ -77,8 +78,22 @@ async def lifespan(app: FastAPI):
     # auto mode: a model that failed (no credits, an outage) is skipped until then.
     app.state.paused_until = {"claude": 0.0, "gemini": 0.0}
     app.state.results = TTLCache(settings.cache_max_entries, settings.cache_ttl_seconds)
-    log.info("Analyzer: %s (Gemini %s)", settings.analyzer, settings.gemini_model if gemini_http else "off")
+    app.state.store = None
+    if settings.database_url:
+        try:
+            async with asyncio.timeout(20):  # a database that stalls must not keep the app from starting
+                app.state.store = await PostgresStore.connect(settings.database_url.get_secret_value(), settings.store_ttl_days)
+        except Exception:
+            log.error("Card store unavailable; cards are kept in memory only", exc_info=True)
+    log.info(
+        "Analyzer: %s (Gemini %s), card store %s",
+        settings.analyzer, settings.gemini_model if gemini_http else "off", "on" if app.state.store else "off",
+    )
     yield
+    if WRITES:
+        await asyncio.wait(WRITES, timeout=5)  # cards still being stored
+    if app.state.store:
+        await app.state.store.close()
     await http.aclose()
     await claude.close()
     if gemini_http:
@@ -207,6 +222,7 @@ def health() -> dict:
 
 
 RUNNING: set[asyncio.Task] = set()  # model calls still running for streamed answers (kept from garbage collection)
+WRITES: set[asyncio.Task] = set()  # cards being written to the store
 
 
 @dataclass
@@ -272,14 +288,24 @@ async def _prepare(body: AnalyzeRequest, request: Request) -> Prepared:
         keys = list(dict.fromkeys(corrections.get(k, k) for k in keys))
         tokens = [replace(t, key=corrections[t.key]) if t.key in corrections else t for t in tokens]
     words: dict[str, WordResult] = {}
-    pending: list[WordRequest] = []
     for key in keys:
-        lookup = lookups[key]
-        cached = results.get((key, lookup.lang, body.ui))
+        cached = results.get((key, lookups[key].lang, body.ui))
         if cached is not None:
             words[key] = cached
-        else:
-            pending.append(WordRequest(word=key, lang=lookup.lang, lemma=lookup.lemma, entries=lookup.entries))
+    # What memory lacks may be in the store, from before a restart: one query.
+    store: Store | None = request.app.state.store
+    if store and len(words) < len(keys):
+        wanted = [(k, lookups[k].lang, body.ui) for k in keys if k not in words]
+        for (key, word_lang, ui), card in (await store.get_many(wanted)).items():
+            try:
+                result = WordResult.model_validate(card)
+            except ValidationError:
+                continue  # a card from an older shape: analysed again
+            results.set((key, word_lang, ui), result)
+            words[key] = result
+    pending = [
+        WordRequest(word=k, lang=lookups[k].lang, lemma=lookups[k].lemma, entries=lookups[k].entries) for k in keys if k not in words
+    ]
     return Prepared(text, lang, body.ui, tokens, keys, truncated, lookups, corrections, typed_as, suggestions, words, pending)
 
 
@@ -300,7 +326,19 @@ def _add(app: FastAPI, ready: Prepared, analyses: dict[str, tuple[WordAnalysis, 
         # as one answers again.
         if cache and engine != "wiktionary" and ready.lookups[item.word].complete:
             results.set((item.word, item.lang, ready.ui), result)
+            _store(app, (item.word, item.lang, ready.ui), engine, result)
     return words
+
+
+def _store(app: FastAPI, key: tuple[str, str, str], engine: Engine, result: WordResult) -> None:
+    """Writes a card to the store in the background: the answer doesn't wait for it."""
+    store: Store | None = app.state.store
+    if not store:
+        return
+    card = result.model_dump(mode="json", exclude={"corrected_from", "suggestion"})
+    task = asyncio.ensure_future(store.put(key, engine, card))
+    WRITES.add(task)
+    task.add_done_callback(WRITES.discard)
 
 
 def _response(ready: Prepared, words: dict[str, WordResult], final: bool = True) -> AnalyzeResponse:

@@ -34,6 +34,7 @@ def client(fake_claude, monkeypatch):
     limiter.reset()
     daily_budget.reset()
     monkeypatch.setattr(settings, "analyzer", "claude")  # the auto and wiktionary modes have tests of their own
+    monkeypatch.setattr(settings, "database_url", None)  # never a real database, whatever a local .env says
     with respx.mock(assert_all_called=False) as router:
         router.en = router.get(f"https://{EN_SITE}/w/api.php").mock(side_effect=wiki(PAGES.get))
         router.get(f"https://{ES_SITE}/w/api.php").mock(side_effect=wiki(lambda t: wt.CORRER_ES if t == "correr" else None))
@@ -41,6 +42,7 @@ def client(fake_claude, monkeypatch):
         with TestClient(app) as test_client:
             app.state.etymologist = Etymologist(fake, "claude-opus-5-5")
             app.state.gemini = None  # whatever a local .env says; Gemini tests set their own
+            app.state.store = None  # likewise for DATABASE_URL; store tests set a fake
             app.state.paused_until = {"claude": 0.0, "gemini": 0.0}
             test_client.messages = messages
             test_client.router = router

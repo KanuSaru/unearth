@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     max_words: int = Field(8, ge=1)  # content words analysed per request
     cache_ttl_seconds: int = 7 * 24 * 3600
     cache_max_entries: int = 5000
+    # Postgres for the models' cards, kept across restarts (e.g. a free Neon
+    # database). Unset, the cards live in memory only.
+    database_url: SecretStr | None = None
+    store_ttl_days: int = Field(180, ge=1)  # a stored card older than this is analysed again
     rate_limit_enabled: bool = True
     rate_limit_requests: int = 20  # analyses per IP...
     rate_limit_window_seconds: int = 600  # ...per window

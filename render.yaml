@@ -1,6 +1,6 @@
 # Render Blueprint: deploys the Docker image as a free web service.
-# The free plan sleeps after 15 minutes idle and has no disk: the caches start
-# empty after each restart, which only costs a few extra lookups.
+# The free plan sleeps after 15 minutes idle and has no disk: the memory caches
+# start empty after each restart. DATABASE_URL keeps the models' cards in Postgres.
 
 services:
   - type: web
@@ -16,6 +16,8 @@ services:
         sync: false             # asked for on the first deploy; leave it empty to answer from Wiktionary alone
       - key: GEMINI_API_KEY
         sync: false             # free key from https://aistudio.google.com: Gemini writes the breakdown while Claude has no credits
+      - key: DATABASE_URL
+        sync: false             # Postgres (a free Neon database) that keeps the models' cards across restarts; empty = memory only
       - key: WIKTIONARY_USER_AGENT
         sync: false             # e.g. "unearth/0.1 (https://github.com/<you>/unearth)": Wikimedia's rate limit needs contact details
       - key: DAILY_LLM_CALLS
