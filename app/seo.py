@@ -28,7 +28,7 @@ PLACEHOLDER = re.compile(r"\{\{([a-z_:A-Z]+)\}\}")
 # same elements when the reader switches language; keep both in step with app.js).
 TEXT: dict[UiLang, dict[str, str]] = {
     "es": {
-        "title": "Unearth — etimología de palabras en español e inglés",
+        "title": "Unearth: etimología de palabras en español e inglés",
         "description": "Desentierra el origen de cualquier palabra en español o inglés: sus prefijos, raíces y sufijos, qué significaba cada parte y cómo llegó a su sentido actual. Gratis, con fuentes de Wiktionary.",
         "home": "Inicio", "interfaceLanguage": "Idioma de la interfaz", "wordLanguage": "Idioma de la palabra",
         "tagline": "Desentierra el sentido de las palabras a partir de su origen.",
@@ -45,7 +45,7 @@ TEXT: dict[UiLang, dict[str, str]] = {
         "dragHint": "Arrastra los cuadros · doble clic para devolverlos a su sitio",
     },
     "en": {
-        "title": "Unearth — the etymology of English and Spanish words",
+        "title": "Unearth: the etymology of English and Spanish words",
         "description": "Unearth where any English or Spanish word comes from: its prefixes, roots and suffixes, what each part meant and how it came to mean what it means today. Free, sourced from Wiktionary.",
         "home": "Home", "interfaceLanguage": "Interface language", "wordLanguage": "Word language",
         "tagline": "Unearth what words mean from where they come from.",
@@ -346,7 +346,7 @@ def opensearch(base: str) -> str:
 
 def manifest(base: str) -> dict:
     return {
-        "name": f"{NAME} — etymology",
+        "name": f"{NAME}: etymology",
         "short_name": NAME,
         "description": TEXT["en"]["description"],
         "start_url": "/",

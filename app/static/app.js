@@ -3,7 +3,7 @@
 // --- Interface text, in both languages ---------------------------------
 const STRINGS = {
   es: {
-    title: "Unearth — etimología de palabras en español e inglés",
+    title: "Unearth: etimología de palabras en español e inglés",
     wordTitle: (words) => `${words}: etimología y significado | Unearth`,
     tagline: "Desentierra el sentido de las palabras a partir de su origen.",
     home: "Inicio", interfaceLanguage: "Idioma de la interfaz", wordLanguage: "Idioma de la palabra",
@@ -41,7 +41,7 @@ const STRINGS = {
     },
   },
   en: {
-    title: "Unearth — the etymology of English and Spanish words",
+    title: "Unearth: the etymology of English and Spanish words",
     wordTitle: (words) => `${words}: etymology and meaning | Unearth`,
     tagline: "Unearth what words mean from where they come from.",
     home: "Home", interfaceLanguage: "Interface language", wordLanguage: "Word language",
