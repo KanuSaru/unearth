@@ -195,7 +195,7 @@ def page(
         f'  <meta property="og:title" content="{escape(title)}">',
         f'  <meta property="og:description" content="{escape(description)}">',
         f'  <meta property="og:url" content="{escape(canonical)}">',
-        f'  <meta property="og:image" content="{base}/static/og.png">',
+        f'  <meta property="og:image" content="{base}/static/{"og.png" if ui == "es" else "og-en.png"}">',
         '  <meta property="og:image:width" content="1200">',
         '  <meta property="og:image:height" content="630">',
         f'  <meta property="og:image:alt" content="{escape(t["introLabel"])}: un + earth">',
@@ -204,7 +204,7 @@ def page(
         '  <meta name="twitter:card" content="summary_large_image">',
         f'  <meta name="twitter:title" content="{escape(title)}">',
         f'  <meta name="twitter:description" content="{escape(description)}">',
-        f'  <meta name="twitter:image" content="{base}/static/og.png">',
+        f'  <meta name="twitter:image" content="{base}/static/{"og.png" if ui == "es" else "og-en.png"}">',
     ]
     if not query:
         head.append(

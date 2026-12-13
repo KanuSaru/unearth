@@ -15,7 +15,7 @@ from typing import Literal
 import anthropic
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
@@ -516,6 +516,11 @@ def opensearch() -> Response:
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def manifest() -> JSONResponse:
     return JSONResponse(seo.manifest(_base()), media_type="application/manifest+json")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> FileResponse:
+    return FileResponse(STATIC / "favicon.ico", media_type="image/x-icon", headers={"Cache-Control": "public, max-age=86400"})
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

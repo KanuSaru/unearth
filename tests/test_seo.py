@@ -36,7 +36,7 @@ def test_head_tags(client):
     assert f'<link rel="canonical" href="{base}/?ui=en">' in page
     assert f'<link rel="alternate" hreflang="es" href="{base}/?ui=es">' in page
     assert f'<link rel="alternate" hreflang="x-default" href="{base}/">' in page
-    assert f'<meta property="og:image" content="{base}/static/og.png">' in page
+    assert f'<meta property="og:image" content="{base}/static/og-en.png">' in page
     assert 'name="twitter:card" content="summary_large_image"' in page
     data = jsonld(page)
     site = next(n for n in data["@graph"] if n["@type"] == "WebSite")
@@ -91,7 +91,7 @@ def test_crawler_files(client):
     assert "{searchTerms}" in client.get("/opensearch.xml").text
     manifest = client.get("/manifest.webmanifest").json()
     assert manifest["short_name"] == "Unearth"
-    for path in ("/static/og.png", "/static/icon.svg", "/static/icon-512.png", "/static/apple-touch-icon.png"):
+    for path in ("/static/og.png", "/static/og-en.png", "/static/icon.svg", "/static/icon-512.png", "/static/apple-touch-icon.png", "/favicon.ico"):
         assert client.get(path).status_code == 200, path
 
 

@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#b4532a"/>
-  <text x="32" y="36" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="600" text-anchor="middle" fill="#fff">un</text>
-  <path d="M14 44 h36" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
-  <path d="M32 44 v6 M32 50 q-5 2 -8 6 M32 50 q5 2 8 6 M32 47 q-9 1 -13 4 M32 47 q9 1 13 4" stroke="#f6d2bf" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <rect width="64" height="64" rx="14" fill="#faf9f6"/>
+  <path transform="translate(6.74 37) scale(0.044)" fill="#111314" d="M481 -82 571 -91Q568 -58 553 -36Q539 -14 518 -4Q497 7 474 7Q449 7 426 -6Q402 -19 385 -45Q369 -71 364 -109L372 -370L318 -446Q397 -491 481 -497ZM259 7Q251 8 243 9Q236 9 228 9Q178 9 138 -12Q98 -34 66 -78L163 -136Q215 -91 274 -91Q322 -91 373 -127L376 -107Q350 -71 321 -42Q292 -14 259 7ZM66 -78 76 -370 21 -446Q104 -491 184 -497V-91ZM598 0V-35Q610 -43 623 -49Q637 -56 656 -61L666 -370L612 -446Q684 -488 764 -497L775 -382V-59L837 -38V0ZM896 0V-35Q907 -43 921 -50Q935 -57 954 -61L964 -360L1072 -412V-59L1135 -38V0ZM768 -359 765 -379Q791 -415 820 -444Q849 -472 882 -493Q890 -494 897 -495Q905 -495 912 -495Q961 -495 1001 -475Q1041 -455 1072 -412L964 -360Q918 -396 867 -396Q817 -396 768 -359Z"/>
+  <rect x="6.74" y="43" width="50.51" height="5" rx="1" fill="#005b8d"/>
 </svg>
