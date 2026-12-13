@@ -65,7 +65,7 @@ navegador ──POST /api/analyze──▶ FastAPI
 
 `ANALYZER` elige quién escribe el análisis:
 
-- `auto` (por defecto): Claude cuando responde; si no, Gemini si hay `GEMINI_API_KEY`; si no, solo Wiktionary. Un modelo sin credenciales o créditos, o caído, se salta durante `CLAUDE_RETRY_SECONDS`; uno con el límite de peticiones alcanzado, durante la espera que pida su API (un minuto si no la indica); alcanzado el tope diario, las respuestas salen solo de Wiktionary.
+- `auto` (por defecto): Claude cuando responde; si no, Gemini si hay `GEMINI_API_KEY`; si no, solo Wiktionary. Un modelo sin credenciales o créditos, o caído, se salta durante `CLAUDE_RETRY_SECONDS`; uno con el límite de peticiones alcanzado, durante la espera que pida su API (un minuto si no la indica); Gemini saturado (el 500 o el 503 «high demand» de Google) se vuelve a consultar una vez a los 2 segundos y después se salta durante 30; alcanzado el tope diario, las respuestas salen solo de Wiktionary.
 - `gemini`: solo Gemini; sus errores se muestran al usuario.
 - `claude`: solo Claude; sus errores se muestran al usuario.
 - `wiktionary`: nunca llama a un modelo. No necesita ninguna cuenta ni cuesta nada.

@@ -6,6 +6,7 @@ same per-word Wiktionary excerpts and the same JSON schema as Claude, through
 the REST endpoint (``models/{model}:generateContent``), so no extra SDK is needed.
 """
 
+import asyncio
 import copy
 import logging
 
@@ -43,6 +44,10 @@ def inline_schema(schema: dict) -> dict:
 ANALYSIS_SCHEMA = inline_schema(Analysis.model_json_schema())
 
 
+OVERLOADED = {500, 503}  # Google's "high demand" and passing internal errors
+RETRY_PAUSE = 2.0  # seconds before asking once more
+OVERLOAD_REST = 30.0  # seconds Gemini is skipped after a second overloaded answer
+
 class GeminiEtymologist:
     """Asks Gemini for the breakdown of a list of words; raises EtymologyError like Etymologist."""
 
@@ -69,12 +74,21 @@ class GeminiEtymologist:
             "contents": [{"role": "user", "parts": [{"text": build_prompt(words, ui)}]}],
             "generationConfig": config,
         }
-        try:
-            # The key goes in a header, not in the URL, so it never shows up in request logs.
-            response = await self._http.post(API.format(model=self._model), json=body, headers={"x-goog-api-key": self._key})
-        except httpx.HTTPError as exc:
-            log.warning("Gemini unreachable: %s", exc)
-            raise EtymologyError("unavailable") from exc
+        for attempt in range(2):
+            try:
+                # The key goes in a header, not in the URL, so it never shows up in request logs.
+                response = await self._http.post(API.format(model=self._model), json=body, headers={"x-goog-api-key": self._key})
+            except httpx.HTTPError as exc:
+                log.warning("Gemini unreachable: %s", exc)
+                raise EtymologyError("unavailable") from exc
+            if response.status_code not in OVERLOADED or attempt:
+                break
+            log.warning("Gemini overloaded (%s), asking again in %s s", response.status_code, RETRY_PAUSE)
+            await asyncio.sleep(RETRY_PAUSE)
+        if response.status_code in OVERLOADED:
+            # "High demand" passes in seconds or minutes, unlike a bad key: rest briefly.
+            log.warning("Gemini overloaded again (%s): %s", response.status_code, _error(response))
+            raise EtymologyError("busy", retry_after=OVERLOAD_REST)
         if response.status_code == 429:
             # A per-minute limit (wait a few seconds) or the day's quota (wait till tomorrow);
             # Google says which through the retry delay it sends.
@@ -85,7 +99,7 @@ class GeminiEtymologist:
             log.error("Gemini model %r not found: set GEMINI_MODEL to a current model (%s)", self._model, _error(response))
             raise EtymologyError("unavailable")
         if response.status_code >= 400:
-            # 400 (bad request or key), 403 (key not allowed), 5xx (outage).
+            # 400 (bad request or key), 403 (key not allowed), other 5xx (outage).
             log.error("Gemini API error %s: %s", response.status_code, _error(response))
             raise EtymologyError("unavailable")
 

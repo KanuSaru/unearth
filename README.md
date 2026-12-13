@@ -65,7 +65,7 @@ browser ──POST /api/analyze──▶ FastAPI
 
 `ANALYZER` picks who writes the breakdown:
 
-- `auto` (default): Claude when it answers, else Gemini when `GEMINI_API_KEY` is set, else Wiktionary alone. A model with no credentials or credits, or one that is down, is skipped for `CLAUDE_RETRY_SECONDS`; one that is rate limited, for the wait its API asks for (a minute when it doesn't say); once the daily cap is reached, answers come from Wiktionary alone.
+- `auto` (default): Claude when it answers, else Gemini when `GEMINI_API_KEY` is set, else Wiktionary alone. A model with no credentials or credits, or one that is down, is skipped for `CLAUDE_RETRY_SECONDS`; one that is rate limited, for the wait its API asks for (a minute when it doesn't say); Gemini overloaded (Google's 500 or 503 "high demand") is asked once more after 2 seconds, then skipped for 30; once the daily cap is reached, answers come from Wiktionary alone.
 - `gemini`: Gemini only; its errors are shown to the user.
 - `claude`: Claude only; its errors are shown to the user.
 - `wiktionary`: never call a model. Needs no account and costs nothing.

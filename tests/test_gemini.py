@@ -6,6 +6,7 @@ import pytest
 import respx
 
 from app.etymology import Analysis, EtymologyError, WordRequest
+from app import gemini as gemini_module
 from app.gemini import ANALYSIS_SCHEMA, GeminiEtymologist, inline_schema
 from tests.conftest import make_analysis
 
@@ -71,7 +72,8 @@ def test_thinking_is_left_to_the_model_by_default_and_thoughts_are_skipped():
     [
         (httpx.Response(429, json={"error": {"code": 429, "message": "Quota exceeded", "status": "RESOURCE_EXHAUSTED"}}), "busy"),
         (httpx.Response(403, json={"error": {"message": "API key not valid"}}), "unavailable"),
-        (httpx.Response(503, text="overloaded"), "unavailable"),
+        (httpx.Response(503, text="overloaded"), "busy"),
+        (httpx.Response(502, text="bad gateway"), "unavailable"),
         (httpx.ConnectError("no route"), "unavailable"),
         (httpx.Response(200, json={"promptFeedback": {"blockReason": "SAFETY"}}), "refused"),
         (httpx.Response(200, json=answer("", "SAFETY")), "refused"),
@@ -85,7 +87,8 @@ def test_thinking_is_left_to_the_model_by_default_and_thoughts_are_skipped():
         (httpx.Response(404, json={"error": "gone"}), "unavailable"),
     ],
 )
-def test_failures_become_etymology_errors(response, code):
+def test_failures_become_etymology_errors(response, code, monkeypatch):
+    monkeypatch.setattr(gemini_module, "RETRY_PAUSE", 0)
     with pytest.raises(EtymologyError) as caught:
         run(response)
     assert caught.value.code == code
@@ -96,3 +99,19 @@ def test_a_rate_limit_carries_the_wait_google_asks_for():
     with pytest.raises(EtymologyError) as caught:
         run(httpx.Response(429, json={"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "details": details}}))
     assert caught.value.code == "busy" and caught.value.retry_after == 37.0
+
+
+def test_high_demand_is_asked_again_once_then_rests_briefly(monkeypatch):
+    monkeypatch.setattr(gemini_module, "RETRY_PAUSE", 0)
+    busy = httpx.Response(503, json={"error": {"code": 503, "message": "This model is currently experiencing high demand."}})
+
+    async def go():
+        async with httpx.AsyncClient() as http:
+            return await GeminiEtymologist(http, "secret-key", "gemini-3.8-flash").analyze(WORDS, "es")
+
+    with respx.mock:
+        route = respx.post(URL).mock(side_effect=[busy, ok()])
+        assert list(asyncio.run(go())) == ["corriendo"] and route.call_count == 2
+    with pytest.raises(EtymologyError) as caught:
+        run(busy)
+    assert caught.value.code == "busy" and caught.value.retry_after == gemini_module.OVERLOAD_REST
