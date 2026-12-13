@@ -106,7 +106,7 @@ function initialUi() {
     /* storage blocked */
   }
   // Crawlers keep the address: Google renders pages with an English browser.
-  const wanted = ["es", "en"].includes(saved) ? saved : /bot|crawl|spider|slurp/i.test(navigator.userAgent) ? fromAddress : browserUi();
+  const wanted = ["es", "en"].includes(saved) ? saved : /bot|crawl|spider|slurp|google|bing|yandex|baidu|lighthouse|facebookexternalhit/i.test(navigator.userAgent) ? fromAddress : browserUi();
   if (wanted !== fromAddress) history.replaceState(null, "", inUi(new URL(location.href), wanted));
   return wanted;
 }
