@@ -63,18 +63,40 @@ def test_a_word_page_shares_a_picture_of_its_word(client, monkeypatch):
     from PIL import Image
 
     monkeypatch.setattr(settings, "analyzer", "auto")
-    monkeypatch.setattr(main, "OG_IMAGES", main.TTLCache(10, 60))
+    monkeypatch.setattr(main, "PICTURES", main.TTLCache(10, 60))
     image = client.get("/og/president?ui=en")
     assert image.headers["content-type"] == "image/png" and client.messages.calls == []
     assert Image.open(BytesIO(image.content)).size == (1200, 630)
     assert client.head("/og/president?ui=en").status_code == 200
+    card = client.get("/card/president?ui=en")  # the Download image button's picture, a different drawing
+    assert card.headers["content-type"] == "image/png" and card.content != image.content
+    assert client.get("/card/xqzzt?ui=es").status_code == 503  # an empty card: maybe a failed lookup, try again
     missing = client.get("/og/xqzzt?ui=es", follow_redirects=False)
     assert missing.status_code == 302 and missing.headers["location"] == "/static/og.png"
     assert missing.headers["cache-control"] == "no-store"  # an empty card can't tell "no page" from a failed lookup
 
 
+def test_a_settled_non_word_gets_no_picture(client, monkeypatch):
+    from tests.conftest import make_analysis
+
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    monkeypatch.setattr(main, "PICTURES", main.TTLCache(10, 60))
+    client.messages.analyses["qzxa"] = make_analysis("qzxa", is_word=False, parts=[])
+    client.post("/api/analyze", json={"text": "qzxa", "lang": "en", "ui": "en"})  # the model's card says: not a word
+    assert client.get("/card/qzxa?lang=en&ui=en").status_code == 404
+    preview = client.get("/og/qzxa?lang=en&ui=en", follow_redirects=False)
+    assert preview.status_code == 302 and preview.headers["cache-control"] == "public, max-age=86400"
+
+
+def test_a_download_waits_for_a_slot(client, monkeypatch):
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    monkeypatch.setattr(main, "PICTURES", main.TTLCache(10, 60))
+    monkeypatch.setattr(main, "PRERENDER", asyncio.Semaphore(1))
+    assert client.get("/card/president?ui=en").headers["cache-control"] == "no-cache"
+
+
 def test_a_busy_or_failed_lookup_shares_the_site_picture_for_now(client, monkeypatch):
-    monkeypatch.setattr(main, "OG_IMAGES", main.TTLCache(10, 60))
+    monkeypatch.setattr(main, "PICTURES", main.TTLCache(10, 60))
     monkeypatch.setattr(main, "PRERENDER", asyncio.Semaphore(0))  # two pages already being built
     busy = client.get("/og/president?ui=en", follow_redirects=False)
     assert busy.status_code == 302 and busy.headers["cache-control"] == "no-store"
@@ -94,7 +116,7 @@ def test_the_share_picture_draws_parts_and_intermediate_forms():
 
     from PIL import Image
 
-    from app import og
+    from app import card, og
     from app.etymology import Combination
     from tests.conftest import make_analysis
 
@@ -106,12 +128,14 @@ def test_the_share_picture_draws_parts_and_intermediate_forms():
         Combination(first=0, last=2, form="abc", meaning="")])  # the last overlaps and is ignored by the drawing's levels
     blank = make_analysis("chido", [], definition="", explanation=" ", history=[])
     for analysis in (word, many, deep, blank):
-        image = Image.open(BytesIO(og.render(analysis, "es")))
-        assert image.size == (1200, 630)
-        tree = image.crop((60, 100, 700, 560)).convert("L")
+        picture = Image.open(BytesIO(card.render(analysis, "es")))
+        assert picture.size == (1200, 630)
+        tree = picture.crop((60, 100, 700, 560)).convert("L")
         assert tree.getextrema()[0] < 120, analysis.word  # the left column has ink, not only paper and dots
-    font = og._font("piazzolla-italic-400.ttf", 24)
-    assert og._drawable("βίος", font) and not og._drawable("شيء", font)  # Arabic falls back to its romanisation
+        preview = Image.open(BytesIO(og.render(analysis, "es")))
+        assert preview.size == (1200, 630) and preview.crop((60, 150, 1140, 380)).convert("L").getextrema()[0] < 120, analysis.word
+    font = card._font("piazzolla-italic-400.ttf", 24)
+    assert card._drawable("βίος", font) and not card._drawable("شيء", font)  # Arabic falls back to its romanisation
 
 
 def test_word_pages_never_ask_a_model(client, monkeypatch):

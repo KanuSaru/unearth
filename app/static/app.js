@@ -31,7 +31,7 @@ const STRINGS = {
     confidence: { high: "confianza alta", medium: "confianza media", low: "confianza baja" },
     unsourced: "Wiktionary no respalda todo este análisis: parte se basa en conocimiento general. Contrástalo antes de citarlo.",
     notWord: "No parece una palabra de este idioma, ni se puede formar con sus partes.",
-    sources: "Fuentes:", noSources: "Sin entrada en Wiktionary.", copy: "Copiar", copied: "Copiado",
+    sources: "Fuentes:", noSources: "Sin entrada en Wiktionary.", copy: "Copiar", copied: "Copiado", picture: "Descargar imagen",
     truncated: (n) => `Solo se analizaron las primeras ${n} palabras con contenido.`,
     missing: "No se obtuvo análisis para:",
     errors: {
@@ -72,7 +72,7 @@ const STRINGS = {
     confidence: { high: "high confidence", medium: "medium confidence", low: "low confidence" },
     unsourced: "Wiktionary does not back all of this analysis: part of it rests on general knowledge. Check it before citing.",
     notWord: "This doesn't look like a word of this language, nor one its parts could make.",
-    sources: "Sources:", noSources: "No Wiktionary entry.", copy: "Copy", copied: "Copied",
+    sources: "Sources:", noSources: "No Wiktionary entry.", copy: "Copy", copied: "Copied", picture: "Download image",
     truncated: (n) => `Only the first ${n} content words were analyzed.`,
     missing: "No analysis came back for:",
     errors: {
@@ -435,7 +435,15 @@ function card(w) {
           {},
           w.sources.length ? [`${s.sources} `, w.sources.map((src) => h("a", { href: src.url, target: "_blank", rel: "noopener" }, `${src.title} (${src.site.split(".")[0]}.wiktionary)`))] : s.noSources
         ),
-        h("button", { type: "button", class: "copy", onclick: (e) => copy(w, e.currentTarget) }, s.copy)
+        h(
+          "div",
+          { class: "card-actions" },
+          // A picture of this card, drawn by the server (app/card.py).
+          w.is_word && (w.definition || w.parts.length)
+            ? h("a", { class: "copy", href: `/card/${encodeURIComponent(w.word)}?lang=${w.language}&ui=${state.ui}&exact=1`, download: `unearth-${w.word}.png` }, s.picture)
+            : null,
+          h("button", { type: "button", class: "copy", onclick: (e) => copy(w, e.currentTarget) }, s.copy)
+        )
       )
     )
   );

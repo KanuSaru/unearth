@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
-from app import og, seo
+from app import card, og, seo
 from app.cache import TTLCache
 from app.store import PostgresStore, Store
 from app.config import settings
@@ -440,16 +440,17 @@ PRERENDER_SECONDS = 3.0  # the page waits this long at most for its summary
 
 
 async def _summary_words(
-    request: Request, query: str, lang: str | None, ui: Literal["en", "es"], exact: bool = False
+    request: Request, query: str, lang: str | None, ui: Literal["en", "es"], exact: bool = False, wait: bool = False
 ) -> list[WordResult] | None:
     """The words of a /w/ address as cards, from the cache or Wiktionary alone (no model
     call), for the page's plain-HTML summary: [] when the text has no words, None when
     they couldn't be had in time (two pages already being built, a slow Wiktionary).
-    The page is served then without the summary; the script fills it in either way."""
-    if PRERENDER.locked():
+    The page is served then without the summary; the script fills it in either way.
+    ``wait``: a reader's own request (a download) queues for a slot, a little longer."""
+    if PRERENDER.locked() and not wait:
         return None  # no queue: a burst of word pages never holds the others back
     try:
-        async with asyncio.timeout(PRERENDER_SECONDS), PRERENDER:
+        async with asyncio.timeout(PRERENDER_SECONDS * (4 if wait else 1)), PRERENDER:
             body = AnalyzeRequest(text=query[:1000], lang=lang if lang in ("es", "en") else "auto", ui=ui, exact=exact)
             ready = await _prepare(body, request)
             analyses = {}
@@ -493,32 +494,49 @@ async def word_page(
     return _html(page, cache=words is not None)
 
 
-OG_IMAGES: TTLCache[bytes] = TTLCache(100, 86400)  # drawn share images, ~60 KB each
-OG_DRAWING = asyncio.Semaphore(1)  # one Pillow drawing at a time: the cached fonts are shared, FreeType isn't thread-safe
+PICTURES: TTLCache[bytes] = TTLCache(100, 86400)  # drawn previews and cards, ~60-200 KB each
+DRAWING = asyncio.Semaphore(1)  # one Pillow drawing at a time: the cached fonts are shared, FreeType isn't thread-safe
+
+
+async def _picture(request: Request, query: str, ui: str | None, lang: str | None, exact: str | None, kind: str) -> Response | None:
+    """The PNG ``kind`` ("og" or "card") of the first word of /w/{query}, or None when there
+    is none: no such word (``request.state.settled``) or none to be had for now."""
+    query = query.replace("+", " ").strip()
+    reader = "es" if ui == "es" else "en"
+    words = await _summary_words(request, query, lang if lang in ("es", "en") else None, reader, exact == "1", wait=kind == "card") if query else []
+    known = [w for w in words or [] if w.is_word and (w.definition or w.parts)]
+    # Only a real "not a word" is settled; busy, slow or an empty card is a lookup that failed for now.
+    request.state.settled = words is not None and all(not w.is_word for w in words)
+    if not known:
+        return None
+    word = known[0]
+    key = (kind, word.word, word.language, word.engine, reader)  # the engine: a model's card replaces Wiktionary's
+    if (png := PICTURES.get(key)) is None:
+        async with DRAWING:
+            png = await asyncio.to_thread(og.render if kind == "og" else card.render, word, reader)
+        PICTURES.set(key, png)
+    # A download asks again each time: the model's card may have replaced the quick one since.
+    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400" if kind == "og" else "no-cache"})
 
 
 @app.api_route("/og/{query:path}", methods=["GET", "HEAD"], include_in_schema=False)
 async def og_image(query: str, request: Request, ui: str | None = None, lang: str | None = None, exact: str | None = None) -> Response:
-    """The share image of /w/{query}: its first word cut into its parts. Falls back to
-    the site's picture when the word isn't one, or for now when it can't be had in time."""
-    query = query.replace("+", " ").strip()
-    reader = "es" if ui == "es" else "en"
-    fallback = f'/static/{"og.png" if reader == "es" else "og-en.png"}'
-    words = await _summary_words(request, query, lang if lang in ("es", "en") else None, reader, exact == "1") if query else []
-    if words is None:  # busy or slow: the picture for now, not one to keep
-        return RedirectResponse(fallback, status_code=302, headers={"Cache-Control": "no-store"})
-    known = [w for w in words if w.is_word and (w.definition or w.parts)]
-    if not known:
-        # Only a real "not a word" is kept; an empty card is a lookup that failed for now.
-        settled = all(not w.is_word for w in words)
-        return RedirectResponse(fallback, status_code=302, headers={"Cache-Control": "public, max-age=86400" if settled else "no-store"})
-    word = known[0]
-    key = (word.word, word.language, word.engine, reader)  # the engine: a model's card replaces Wiktionary's
-    if (png := OG_IMAGES.get(key)) is None:
-        async with OG_DRAWING:
-            png = await asyncio.to_thread(og.render, word, reader)
-        OG_IMAGES.set(key, png)
-    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+    """The link preview of /w/{query}: its first word cut into its parts. Falls back to the
+    site's picture when the word isn't one, or for now when it can't be had in time."""
+    if (picture := await _picture(request, query, ui, lang, exact, "og")) is not None:
+        return picture
+    fallback = f'/static/{"og.png" if ui == "es" else "og-en.png"}'
+    return RedirectResponse(fallback, status_code=302, headers={"Cache-Control": "public, max-age=86400" if request.state.settled else "no-store"})
+
+
+@app.api_route("/card/{query:path}", methods=["GET", "HEAD"], include_in_schema=False)
+async def card_image(query: str, request: Request, ui: str | None = None, lang: str | None = None, exact: str | None = None) -> Response:
+    """A picture of the card of /w/{query}'s first word, for the Download image button."""
+    if (picture := await _picture(request, query, ui, lang, exact, "card")) is not None:
+        return picture
+    if request.state.settled:
+        return PlainTextResponse("No such word", status_code=404)
+    return PlainTextResponse("Try again in a moment", status_code=503, headers={"Retry-After": "5", "Cache-Control": "no-store"})
 
 
 @app.get("/robots.txt", include_in_schema=False)
