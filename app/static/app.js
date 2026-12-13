@@ -312,6 +312,13 @@ function card(w) {
   const combos = (w.combinations || []).map((c) => ({ ...c }));
   combos.forEach((c) => (c.depth = 1 + Math.max(0, ...combos.filter((k) => k !== c && c.first <= k.first && k.last <= c.last).map((k) => k.depth || 0))));
   const levels = [...new Set(combos.map((c) => c.depth))].sort((a, b) => a - b).map((d) => combos.filter((c) => c.depth === d).sort((a, b) => a.first - b.first));
+  // On a phone the pieces form one column: each form right after the parts it joins.
+  let o = 0;
+  const order = new Map();
+  parts.forEach((_, i) => {
+    order.set(i, o++);
+    combos.filter((c) => c.last === i).sort((a, b) => a.last - a.first - (b.last - b.first)).forEach((c) => order.set(c, o++));
+  });
 
   return h(
     "article",
@@ -355,7 +362,7 @@ function card(w) {
     // The word, each part bracketed and wired to what it meant, and all of them to what the word means now.
     h(
       "div",
-      { class: "tree wired" },
+      { class: "tree wired", style: `--rails: ${levels.length + 1}` },
       h("h2", { class: "word", "aria-label": w.word }, segments),
       w.lemma && w.lemma.toLowerCase() !== w.word.toLowerCase() ? h("p", { class: "lemma", lang: state.ui }, `${s.lemma}: `, h("i", { lang: w.language }, w.lemma)) : null,
       parts.length
@@ -365,7 +372,7 @@ function card(w) {
             parts.map((p, i) =>
               h(
                 "li",
-                { class: "gloss", style: `${kindColor(p.kind)}; --i: ${i}` },
+                { class: "gloss", style: `${kindColor(p.kind)}; --i: ${i}; --o: ${order.get(i)}` },
                 h("span", { class: "g-kind" }, s.kinds[p.kind] || p.kind),
                 h("span", { class: "g-form", lang: w.language }, p.origin_form || p.segment),
                 p.origin_language ? h("span", { class: "g-lang" }, p.origin_language) : null,
@@ -381,7 +388,7 @@ function card(w) {
           row.map((c) =>
             h(
               "li",
-              { class: "combo", "data-first": c.first, "data-last": c.last },
+              { class: "combo", style: `--o: ${order.get(c)}`, "data-first": c.first, "data-last": c.last, "data-depth": c.depth },
               h("span", { class: "c-form", lang: w.language }, c.form),
               c.meaning ? h("span", { class: "c-meaning" }, c.meaning) : null
             )
@@ -436,6 +443,7 @@ function card(w) {
 
 // --- Wires: dashed lines from each part to its meaning, and on to the definition -------
 const SVG = "http://www.w3.org/2000/svg";
+const narrow = matchMedia("(max-width: 560px)"); // the phone layout in styles.css
 
 /** Redraws a card's wires from where its pieces landed. The "wired" class marks
  * parts in one row, the only layout where they lift and can be dragged. */
@@ -449,7 +457,8 @@ function wire(tree) {
   const glosses = $$(".gloss", tree);
   const node = $(".node", tree);
   // Where each gloss sits in the layout (offsetTop ignores animations and drags).
-  const oneRow = new Set(glosses.map((g) => g.offsetTop)).size <= 1;
+  const phone = narrow.matches; // the outline layout: never wired, nothing to drag
+  const oneRow = !phone && new Set(glosses.map((g) => g.offsetTop)).size <= 1;
   const flipped = tree.classList.contains("wired") !== oneRow;
   tree.classList.toggle("wired", oneRow);
   if (flipped) follow(tree, 500); // the parts glide to their new heights: the wires follow them
@@ -458,7 +467,7 @@ function wire(tree) {
   // Wired in every layout: when the parts wrap or stack (a phone), a line to a lower
   // part passes behind the ones above it, which hide it (CSS fills their circles).
   const lines = [];
-  glosses.forEach((g, i) => segs[i] && lines.push([at(segs[i], "bottom"), at(g, "top")]));
+  if (!phone) glosses.forEach((g, i) => segs[i] && lines.push([at(segs[i], "bottom"), at(g, "top")]));
   // Each intermediate form, and then the definition, is wired from the pieces it joins:
   // the parts and smaller forms inside its span that no other form inside it holds.
   const units = [...glosses.map((g, i) => [i, i, g]), ...$$(".combo", tree).map((c) => [+c.dataset.first, +c.dataset.last, c])];
@@ -468,8 +477,42 @@ function wire(tree) {
     const [x, y] = at(el, "top");
     from.forEach((g, i) => lines.push([at(g, "bottom"), [x + (i - (from.length - 1) / 2) * 14, y]]));
   };
-  units.forEach((u) => u[0] !== u[1] && join(pieces(u), u[2]));
-  if (node) join(glosses.length ? pieces([0, glosses.length - 1]) : [$(".lemma", tree) || $(".word", tree)], node);
+  const paths = [];
+  const dots = [];
+  const f = (n) => n.toFixed(1);
+  if (phone) {
+    // An outline: the colours tie each part to the word; a bracket in the left margin
+    // gathers the pieces of each form, and the outermost one leads to the definition.
+    const midY = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.top + r.height / 2 - box.top;
+    };
+    const left = Math.min(...[...units.map((u) => u[2]), node].filter(Boolean).map((el) => el.getBoundingClientRect().left)) - box.left;
+    // The unit itself is passed to pieces(), which must not count a form as its own piece.
+    const spans = units.filter((u) => u[0] !== u[1]).map((u) => [u, +u[2].dataset.depth || 1]);
+    if (node && glosses.length) spans.push([[0, glosses.length - 1, node], Math.max(0, ...spans.map((sp) => sp[1])) + 1]);
+    for (const [span, depth] of spans) {
+      const x = left - depth * 12 + 4;
+      const ys = pieces(span).map(midY);
+      if (!ys.length) continue; // indices that hold no part: nothing to gather
+      const y = midY(span[2]);
+      paths.push(`M${f(x)} ${f(Math.min(...ys))} V${f(y)}`);
+      for (const yy of [...ys, y]) {
+        paths.push(`M${f(x)} ${f(yy)} H${f(left)}`);
+        dots.push([left, yy]);
+      }
+    }
+  } else {
+    units.forEach((u) => u[0] !== u[1] && join(pieces(u), u[2]));
+    if (node) join(glosses.length ? pieces([0, glosses.length - 1]) : [$(".lemma", tree) || $(".word", tree)], node);
+  }
+  for (let [[x1, y1], [x2, y2]] of lines) {
+    // A soft S-curve, leaving and entering each box vertically, a dot at each end.
+    [y1, y2] = [y1 + 6, y2 - 6];
+    const mid = (y1 + y2) / 2;
+    paths.push(`M${f(x1)} ${f(y1)} C${f(x1)} ${f(mid)} ${f(x2)} ${f(mid)} ${f(x2)} ${f(y2)}`);
+    dots.push([x1, y1], [x2, y2]);
+  }
   svg.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("aria-hidden", "true");
@@ -481,15 +524,12 @@ function wire(tree) {
     return c;
   };
   svg.replaceChildren(
-    ...lines.flatMap(([[x1, y1], [x2, y2]]) => {
-      // A soft S-curve, leaving and entering each box vertically, a dot at each end.
-      [y1, y2] = [y1 + 6, y2 - 6];
-      const mid = (y1 + y2) / 2;
+    ...paths.map((d) => {
       const path = document.createElementNS(SVG, "path");
-      const f = (n) => n.toFixed(1);
-      path.setAttribute("d", `M${f(x1)} ${f(y1)} C${f(x1)} ${f(mid)} ${f(x2)} ${f(mid)} ${f(x2)} ${f(y2)}`);
-      return [path, dot(x1, y1), dot(x2, y2)];
-    })
+      path.setAttribute("d", d);
+      return path;
+    }),
+    ...dots.map(([x, y]) => dot(x, y))
   );
 }
 
