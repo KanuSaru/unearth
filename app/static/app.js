@@ -89,21 +89,38 @@ const KINDS = ["prefix", "root", "suffix", "ending", "interfix", "combining_form
 
 const state = {
   ui: initialUi(),
-  uiInAddress: ["es", "en"].includes(new URLSearchParams(location.search).get("ui")), // keep ?ui= once chosen
   lang: "auto",
   exact: false, // the words as typed, without spelling correction
   last: null, // last response, analysed again when the interface language changes
   search: 0, // number of the latest search: a slower, older answer must not replace it
 };
 
-/** The interface language: ?ui= in the address, else the reader's last choice, else
- * the one the server wrote the page in (from the browser's languages). */
+/** The address decides the language: /… is English, /es/… Spanish. On arrival the reader
+ * is taken to theirs: the one they chose before (kept in the browser), else the browser's. */
 function initialUi() {
-  const fromAddress = new URLSearchParams(location.search).get("ui");
-  if (["es", "en"].includes(fromAddress)) return fromAddress;
-  const saved = localStorage.getItem("unearth.ui") || localStorage.getItem("etymon.ui");
-  if (["es", "en"].includes(saved)) return saved;
-  return document.documentElement.lang === "en" ? "en" : "es";
+  const fromAddress = /^\/es(\/|$)/.test(location.pathname) ? "es" : "en";
+  let saved = null;
+  try {
+    saved = localStorage.getItem("unearth.ui") || localStorage.getItem("etymon.ui");
+  } catch {
+    /* storage blocked */
+  }
+  // Crawlers keep the address: Google renders pages with an English browser.
+  const wanted = ["es", "en"].includes(saved) ? saved : /bot|crawl|spider|slurp/i.test(navigator.userAgent) ? fromAddress : browserUi();
+  if (wanted !== fromAddress) history.replaceState(null, "", inUi(new URL(location.href), wanted));
+  return wanted;
+}
+
+/** The browser's first language that is Spanish or English; English when it lists neither. */
+function browserUi() {
+  const codes = (navigator.languages?.length ? navigator.languages : [navigator.language || ""]).map((c) => c.slice(0, 2).toLowerCase());
+  return codes.find((c) => c === "es" || c === "en") || "en";
+}
+
+/** ``url`` moved to the address of the page in ``ui``: /w/árbol <-> /es/w/árbol. */
+function inUi(url, ui) {
+  url.pathname = (ui === "es" ? "/es" : "") + (url.pathname.replace(/^\/es(?=\/|$)/, "") || "/");
+  return url;
 }
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -146,13 +163,6 @@ function dropPlaceholder() {
   if (!$("#cards .prerender")) $("#cards").replaceChildren();
 }
 
-/** ?ui= once the address had it or the reader chose a language; else the plain address,
- * which follows the browser's language (the same addresses as the server's). */
-function setUiParam(url) {
-  if (state.uiInAddress) url.searchParams.set("ui", state.ui);
-  else url.searchParams.delete("ui");
-}
-
 // --- Search ---------------------------------------------------------------
 function setStatus(text, isError = false) {
   const el = $("#status");
@@ -168,9 +178,9 @@ async function analyze(text) {
   let latest = null; // this search's last answer
   // Shareable address: /w/<words>, which launchers can build (https://…/w/{query}).
   const url = new URL(location.href);
-  url.pathname = `/w/${encodeURIComponent(text)}`;
+  url.pathname = `${state.ui === "es" ? "/es" : ""}/w/${encodeURIComponent(text)}`;
+  url.searchParams.delete("ui"); // the older ?ui= addresses
   url.searchParams.delete("q");
-  setUiParam(url);
   url.hash = "";
   if (state.lang === "auto") url.searchParams.delete("lang"); else url.searchParams.set("lang", state.lang);
   if (state.exact) url.searchParams.set("exact", "1"); else url.searchParams.delete("exact");
@@ -344,7 +354,7 @@ function card(w) {
               "p",
               { class: "corrected" },
               `${s.didYouMean} `,
-              h("a", { href: `/w/${encodeURIComponent(w.suggestion.word)}?lang=${w.suggestion.language}`, lang: w.suggestion.language }, w.suggestion.word),
+              h("a", { href: `${state.ui === "es" ? "/es" : ""}/w/${encodeURIComponent(w.suggestion.word)}?lang=${w.suggestion.language}`, lang: w.suggestion.language }, w.suggestion.word),
               ` (${w.suggestion.language === "es" ? s.langEs : s.langEn})?`
             )
           : h("span"),
@@ -637,7 +647,7 @@ async function copy(w, button) {
 // --- Wiring -----------------------------------------------------------------
 /** The words to look up from the address: /w/<words> (launchers and shared links) or the older ?q=<words>. */
 function queryFromAddress(params) {
-  const path = location.pathname.match(/^\/w\/(.+)$/);
+  const path = location.pathname.match(/^(?:\/es)?\/w\/(.+)$/);
   if (path) {
     try {
       return decodeURIComponent(path[1].replace(/\+/g, " ")).trim(); // some launchers send spaces as +
@@ -682,11 +692,12 @@ document.addEventListener("DOMContentLoaded", () => {
   $$(".ui-lang button").forEach((b) =>
     b.addEventListener("click", () => {
       state.ui = b.dataset.ui;
-      state.uiInAddress = true;
-      localStorage.setItem("unearth.ui", state.ui);
-      const url = new URL(location.href);
-      setUiParam(url);
-      history.replaceState(null, "", url);
+      try {
+        localStorage.setItem("unearth.ui", state.ui);
+      } catch {
+        /* storage blocked: the address still says it */
+      }
+      history.replaceState(null, "", inUi(new URL(location.href), state.ui));
       applyUi();
       // Explanations are written in the interface language, so ask again.
       if (state.last) analyze(input.value || state.last.text);

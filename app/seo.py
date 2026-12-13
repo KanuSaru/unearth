@@ -72,22 +72,10 @@ SITEMAP_WORDS = [
 ]
 
 
-def pick_ui(requested: str | None, accept_language: str | None) -> UiLang:
-    """The reader's language: ?ui=, else the browser's preference, else Spanish."""
-    if requested in ("es", "en"):
-        return requested  # type: ignore[return-value]
-    for item in (accept_language or "").split(","):
-        code = item.split(";")[0].strip().lower()[:2]
-        if code in ("es", "en"):
-            return code  # type: ignore[return-value]
-    return "es"
-
-
-def _address(base: str, path: str, **params: str | None) -> str:
-    """An absolute address. ``?ui=es`` and ``?ui=en`` are the Spanish and English
-    pages; the plain address follows the browser's language (hreflang x-default)."""
+def _address(base: str, path: str, page_ui: str = "en", **params: str | None) -> str:
+    """An absolute address: /… is the English page (and hreflang x-default), /es/… the Spanish one."""
     query = urlencode({k: v for k, v in params.items() if v})
-    return f"{base}{path}" + (f"?{query}" if query else "")
+    return f"{base}{'/es' if page_ui == 'es' else ''}{path}" + (f"?{query}" if query else "")
 
 
 def _jsonld(data: dict) -> str:
@@ -150,23 +138,21 @@ def _summary(words: list, ui: UiLang) -> str:
 
 def page(
     base: str, ui: UiLang, path: str, query: str = "", word_lang: str | None = None,
-    words: list | None = None, explicit_ui: bool = False, exact: bool = False,
+    words: list | None = None, exact: bool = False,
 ) -> str:
     """The page for ``path`` ("/" or "/w/<words>") in the reader's language.
 
     ``words`` are the analysed words of a /w/ address (WordResult objects): the
     page carries their summary and data. ``None`` means they couldn't be had in
     time, which is not the same as no word found (that page is not indexed).
-    ``explicit_ui``: the address names the language (?ui=); otherwise it is the
-    plain, language-following address, and its own canonical.
+    ``path`` has no language in it: the Spanish page is /es + path.
     """
     t = TEXT[ui]
     unknown = words is None
     words = words or []
     known = [w for w in words if w.is_word and (w.definition or w.parts)]
-    canonical = _address(base, path, lang=word_lang, ui=ui if explicit_ui else None)
-    alternates = {code: _address(base, path, lang=word_lang, ui=code) for code in ("es", "en")}
-    default = _address(base, path, lang=word_lang)
+    alternates = {code: _address(base, path, code, lang=word_lang) for code in ("es", "en")}
+    canonical, default = alternates[ui], alternates["en"]
 
     if query and known:
         title = t["wordTitle"].format(word=query)
@@ -225,7 +211,7 @@ def page(
                             "description": t["description"],
                             "potentialAction": {
                                 "@type": "SearchAction",
-                                "target": {"@type": "EntryPoint", "urlTemplate": f"{base}/w/{{search_term_string}}"},
+                                "target": {"@type": "EntryPoint", "urlTemplate": f"{_address(base, '/w/', ui)}{{search_term_string}}"},
                                 "query-input": "required name=search_term_string",
                             },
                         },
@@ -270,6 +256,7 @@ def page(
     values = {"t:" + key: value if key == "footer" else escape(value) for key, value in t.items()}
     values |= {
         "lang": ui,
+        "root": "/es" if ui == "es" else "",
         "head": "\n".join(head),
         "pressed:es": str(ui == "es").lower(),
         "pressed:en": str(ui == "en").lower(),
@@ -294,18 +281,18 @@ def robots(base: str) -> str:
 
 
 def sitemap(base: str) -> str:
-    def url(path: str) -> str:
+    def url(path: str, ui: str) -> str:
         alternates = "".join(
-            f'<xhtml:link rel="alternate" hreflang="{code}" href="{escape(_address(base, path, ui=code))}"/>' for code in ("es", "en")
+            f'<xhtml:link rel="alternate" hreflang="{code}" href="{escape(_address(base, path, code))}"/>' for code in ("es", "en")
         )
         default = f'<xhtml:link rel="alternate" hreflang="x-default" href="{escape(_address(base, path))}"/>'
-        return f"<url><loc>{escape(_address(base, path))}</loc>{alternates}{default}</url>"
+        return f"<url><loc>{escape(_address(base, path, ui))}</loc>{alternates}{default}</url>"
 
     paths = ["/"] + [f"/w/{quote(w)}" for w in SITEMAP_WORDS]
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
-        + "\n".join(url(p) for p in paths)
+        + "\n".join(url(p, ui) for p in paths for ui in ("en", "es"))
         + "\n</urlset>\n"
     )
 
@@ -320,7 +307,7 @@ The name is its own example: *unearth* = *un-* ("undo, take out of") + *earth* (
 
 ## Look up a word
 
-- [{base}/w/{{word}}]({base}/w/philosophy): the breakdown of any word or short sentence, e.g. [{base}/w/biodegradable]({base}/w/biodegradable). The page is served with a plain-HTML summary (definition, parts, literal sense, history, sources) before any script runs. Add `?lang=es` or `?lang=en` to fix the word's language and `?ui=es` or `?ui=en` for the language of the explanations.
+- [{base}/w/{{word}}]({base}/w/philosophy): the breakdown of any word or short sentence, e.g. [{base}/w/biodegradable]({base}/w/biodegradable). The page is served with a plain-HTML summary (definition, parts, literal sense, history, sources) before any script runs. Add `?lang=es` or `?lang=en` to fix the word's language; the explanations are in English, or in Spanish under `/es` ({base}/es/w/biodegradable).
 - [API]({base}/api/docs): `POST {base}/api/analyze` with `{{"text": "...", "lang": "auto|es|en", "ui": "es|en"}}` returns JSON (parts with origin language, original form and meaning; literal sense; definition; history; sources). Rate-limited per IP.
 
 ## Notes

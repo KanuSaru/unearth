@@ -6,7 +6,7 @@
 import asyncio
 import logging
 import time
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -426,13 +426,30 @@ def _base() -> str:
 
 
 def _html(content: str, cache: bool = True) -> HTMLResponse:
-    # The language follows Accept-Language when ?ui= is absent.
-    return HTMLResponse(content, headers={"Vary": "Accept-Language", "Cache-Control": "public, max-age=300" if cache else "no-store"})
+    return HTMLResponse(content, headers={"Cache-Control": "public, max-age=300" if cache else "no-store"})
+
+
+def _reader(request: Request) -> Literal["en", "es"]:
+    """The page's language, from its address: /es/… is Spanish, the rest English."""
+    return "es" if request.url.path == "/es" or request.url.path.startswith("/es/") else "en"
+
+
+def _moved(request: Request, ui: str | None) -> RedirectResponse | None:
+    """The older ?ui=es and ?ui=en addresses, moved for good to /es/… and /…."""
+    if ui not in ("es", "en"):
+        return None
+    rest = urlencode([(k, v) for k, v in request.query_params.multi_items() if k != "ui"])
+    path = request.scope["raw_path"].decode("latin-1")  # still escaped: "what%3F" keeps its ?
+    return RedirectResponse(("/es" if ui == "es" else "") + path + (f"?{rest}" if rest else ""), status_code=301)
 
 
 @app.get("/", include_in_schema=False)
-def index(request: Request, ui: str | None = None) -> HTMLResponse:
-    return _html(seo.page(_base(), seo.pick_ui(ui, request.headers.get("accept-language")), "/", explicit_ui=ui in ("es", "en")))
+@app.get("/es/", include_in_schema=False)
+@app.get("/es", include_in_schema=False)
+def index(request: Request, ui: str | None = None) -> Response:
+    if request.url.path == "/" and (moved := _moved(request, ui)):
+        return moved
+    return _html(seo.page(_base(), _reader(request), "/"))
 
 
 PRERENDER = asyncio.Semaphore(2)  # word pages built at once for crawlers: each may read Wiktionary
@@ -470,27 +487,32 @@ async def _summary_words(
 
 @app.get("/w/", include_in_schema=False)
 @app.get("/w", include_in_schema=False)
-def search_form(q: str = "") -> Response:
-    """The search form without the script: /w/?q=árbol becomes /w/árbol."""
-    q = q.strip()
-    return RedirectResponse(f"/w/{quote(q)}" if q else "/", status_code=303)
+@app.get("/es/w/", include_in_schema=False)
+@app.get("/es/w", include_in_schema=False)
+def search_form(request: Request, q: str = "") -> Response:
+    """The search form without the script: /w/?q=árbol becomes /w/árbol (/es/w/árbol in Spanish)."""
+    q, root = q.strip(), "/es" if _reader(request) == "es" else ""
+    return RedirectResponse(f"{root}/w/{quote(q)}" if q else f"{root}/", status_code=303)
 
 
 @app.get("/w/{query:path}", include_in_schema=False)
+@app.get("/es/w/{query:path}", include_in_schema=False)
 async def word_page(
     query: str, request: Request, ui: str | None = None, lang: str | None = None, exact: str | None = None
-) -> HTMLResponse:
+) -> Response:
     """/w/árbol or /w/el presidente: the page for those words, which the script analyses.
 
     Meant for launchers (Raycast, Alfred, ueli), browser keyword searches and
     shared links: https://unearth.erickdonado.com/w/{query}. Served with a plain
     summary of each word for crawlers that don't run scripts.
     """
+    if _reader(request) == "en" and (moved := _moved(request, ui)):
+        return moved
     query = query.replace("+", " ").strip()  # some launchers send spaces as +
-    reader = seo.pick_ui(ui, request.headers.get("accept-language"))
+    reader = _reader(request)
     words = await _summary_words(request, query, lang, reader, exact == "1") if query else []
     word_lang = lang if lang in ("es", "en") else None
-    page = seo.page(_base(), reader, f"/w/{quote(query)}", query=query, word_lang=word_lang, words=words, explicit_ui=ui in ("es", "en"), exact=exact == "1")
+    page = seo.page(_base(), reader, f"/w/{quote(query)}", query=query, word_lang=word_lang, words=words, exact=exact == "1")
     return _html(page, cache=words is not None)
 
 

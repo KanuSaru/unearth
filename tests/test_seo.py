@@ -16,26 +16,42 @@ def jsonld(html: str) -> dict:
     return json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html).group(1))
 
 
-def test_the_landing_page_is_written_in_the_readers_language(client):
-    es = client.get("/", headers={"accept-language": "es-CO,es;q=0.9"}).text
-    en = client.get("/", headers={"accept-language": "en-US,en;q=0.9"}).text
+def test_the_address_decides_the_language(client):
+    es = client.get("/es/", headers={"accept-language": "en"}).text
+    en = client.get("/", headers={"accept-language": "es-CO,es;q=0.9"}).text
     assert '<html lang="es">' in es and "Desentierra" in es and "{{" not in es
+    assert 'href="/es/w/biodegradable"' in es and 'action="/es/w/"' in es
     assert '<html lang="en">' in en and "Unearth what words mean" in en and "{{" not in en
-    assert client.get("/?ui=en", headers={"accept-language": "es"}).text.count('<html lang="en">') == 1
+    assert 'href="/w/biodegradable"' in en and "Vary" not in client.get("/").headers
+    assert '<html lang="es">' in client.get("/es").text
+    assert '<html lang="es">' in client.get("/es/w/president").text
+
+
+def test_the_older_ui_addresses_move_for_good(client):
+    moved = client.get("/w/presidente?lang=es&ui=es&exact=1", follow_redirects=False)
+    assert moved.status_code == 301 and moved.headers["location"] == "/es/w/presidente?lang=es&exact=1"
+    assert client.get("/?ui=en", follow_redirects=False).headers["location"] == "/"
+    assert client.get("/?ui=es", follow_redirects=False).headers["location"] == "/es/"
+    for typed in ("%C3%A1rbol", "what%3F", "C%23", "100%25"):  # escapes survive the move
+        assert client.get(f"/w/{typed}?ui=es", follow_redirects=False).headers["location"] == f"/es/w/{typed}"
+    assert client.get("/es/w/?q=árbol", follow_redirects=False).headers["location"] == "/es/w/%C3%A1rbol"
 
 
 def test_the_landing_page_shows_the_name_as_a_tree(client):
-    page = client.get("/?ui=en").text
+    page = client.get("/").text
     assert re.search(r'<h1 class="word"[^>]*><span class="seg"[^>]*>un</span><span class="seg"[^>]*>earth</span></h1>', page)
     assert "eorþe" in page and "take out of the earth" in page
 
 
 def test_head_tags(client):
-    page = client.get("/?ui=en").text
+    page = client.get("/").text
     base = settings.public_url
-    assert f'<link rel="canonical" href="{base}/?ui=en">' in page
-    assert f'<link rel="alternate" hreflang="es" href="{base}/?ui=es">' in page
+    assert f'<link rel="canonical" href="{base}/">' in page
+    assert f'<link rel="alternate" hreflang="es" href="{base}/es/">' in page
     assert f'<link rel="alternate" hreflang="x-default" href="{base}/">' in page
+    spanish = client.get("/es/w/president").text
+    assert f'<link rel="canonical" href="{base}/es/w/president">' in spanish
+    assert f'<link rel="alternate" hreflang="en" href="{base}/w/president">' in spanish
     assert f'<meta property="og:image" content="{base}/static/og-en.png">' in page
     assert 'name="twitter:card" content="summary_large_image"' in page
     data = jsonld(page)
@@ -45,13 +61,13 @@ def test_head_tags(client):
 
 def test_a_word_page_carries_its_breakdown_without_the_script(client, monkeypatch):
     monkeypatch.setattr(settings, "analyzer", "auto")
-    page = client.get("/w/president?ui=en")
+    page = client.get("/w/president")
     assert page.status_code == 200
     html = page.text
     assert "<title>president: etymology and meaning | Unearth</title>" in html
     assert '<article class="card prerender" lang="en">' in html and "<h2>president</h2>" in html
     assert "Wiktionary" in html and 'class="intro"' not in html
-    assert f'<link rel="canonical" href="{settings.public_url}/w/president?ui=en">' in html
+    assert f'<link rel="canonical" href="{settings.public_url}/w/president">' in html
     term = jsonld(html)["@graph"][0]
     assert term["@type"] == "DefinedTerm" and term["name"] == "president"
     assert f'<meta property="og:image" content="{settings.public_url}/og/president?ui=en">' in html
@@ -107,7 +123,7 @@ def test_the_share_picture_keeps_exact(client, monkeypatch):
     from tests.test_api import PAGES
 
     monkeypatch.setitem(PAGES, "presidente", wt.PRESIDENTE_EN)
-    page = client.get("/w/presidente?lang=es&ui=es&exact=1").text
+    page = client.get("/es/w/presidente?lang=es&exact=1").text
     assert f'content="{settings.public_url}/og/presidente?lang=es&amp;ui=es&amp;exact=1"' in page
 
 
@@ -167,7 +183,7 @@ def test_crawler_files(client):
     assert f"Sitemap: {base}/sitemap.xml" in robots
     sitemap = client.get("/sitemap.xml")
     assert sitemap.headers["content-type"].startswith("application/xml")
-    assert f"<loc>{base}/w/unearth</loc>" in sitemap.text and 'hreflang="en"' in sitemap.text
+    assert f"<loc>{base}/w/unearth</loc>" in sitemap.text and f"<loc>{base}/es/w/unearth</loc>" in sitemap.text
     llms = client.get("/llms.txt").text
     assert llms.startswith("# Unearth") and f"{base}/w/" in llms
     assert "{searchTerms}" in client.get("/opensearch.xml").text
@@ -177,19 +193,6 @@ def test_crawler_files(client):
         assert client.get(path).status_code == 200, path
 
 
-@pytest.mark.parametrize(
-    ("requested", "accept", "expected"),
-    [("en", "es", "en"), (None, "en-GB,en;q=0.8", "en"), (None, "fr-FR,es;q=0.5", "es"), (None, None, "es"), ("xx", "en", "en")],
-)
-def test_pick_ui(requested, accept, expected):
-    assert seo.pick_ui(requested, accept) == expected
-
-
-def test_the_plain_address_is_its_own_canonical(client):
-    page = client.get("/", headers={"accept-language": "en"}).text
-    assert f'<link rel="canonical" href="{settings.public_url}/">' in page
-
-
 def test_a_word_page_without_its_summary_is_still_indexed_and_not_cached(client, monkeypatch):
     async def slow(*args, **kwargs):
         await asyncio.sleep(1)
@@ -197,7 +200,7 @@ def test_a_word_page_without_its_summary_is_still_indexed_and_not_cached(client,
 
     monkeypatch.setattr(main, "PRERENDER_SECONDS", 0.05)
     monkeypatch.setattr(client.app.state.analyst, "analyze", slow)
-    response = client.get("/w/president?ui=en")
+    response = client.get("/w/president")
     assert 'content="noindex' not in response.text and "<article" not in response.text
     assert "<title>president: etymology and meaning | Unearth</title>" in response.text
     assert response.headers["cache-control"] == "no-store"
@@ -228,7 +231,7 @@ def test_exact_on_a_word_page_keeps_the_word_as_typed(client, monkeypatch):
 
     monkeypatch.setitem(PAGES, "presidente", wt.PRESIDENTE_EN)
     monkeypatch.setitem(PAGES, "presidnete", "==Spanish==\n===Noun===\n# {{misspelling of|es|presidente}}\n")
-    corrected = client.get("/w/presidnete?lang=es&ui=es").text
-    typed = client.get("/w/presidnete?lang=es&ui=es&exact=1").text
+    corrected = client.get("/es/w/presidnete?lang=es").text
+    typed = client.get("/es/w/presidnete?lang=es&exact=1").text
     assert "<h2>presidente</h2>" in corrected
     assert "<h2>presidnete</h2>" in typed and "<h2>presidente</h2>" not in typed
