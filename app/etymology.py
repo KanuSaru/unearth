@@ -94,7 +94,12 @@ iendo). When the modern spelling changed a part (in- became im- in "immortal"), 
 modern spelling and explain the change in the note.
 - A word with no internal structure is a single "root" part; still give its origin.
 - For each part give the language it comes from, its form there and its meaning. Name languages \
-and write every explanation in the reader's language.
+and write every explanation in the reader's language. The form and meaning are those of that \
+segment alone, never of the whole word.
+- A word borrowed from another language and adapted (limerencia from English limerence) is cut by \
+the parts of the word it was borrowed from, each traced to its own origin (limer + encia: limer-, \
+coined by Dorothy Tennov in 1977 without a source; -encia, from Latin -entia), or kept as a single \
+root when that word has no parts. The borrowing itself goes in the explanation and the history.
 - combinations: how the word was built, step by step, when it was not made from all its parts at once. Each entry joins neighbouring parts (numbered from 0) into a form that exists on its own: deconstructor = de (0) + construct (1) + or (2) was made as de + constructor, so give {first: 1, last: 2, form: "constructor"}; biodegradable gives {first: 1, last: 3, form: "degradable"} when its parts are bio, de, grad, able. List the innermost first; entries may nest but never overlap partly, and none covers the whole word. Leave it empty for a word made in one go, or when unsure.
 - literal_meaning: what the parts say when read together ("the one who sits in front").
 - definition: the current meaning in one plain sentence.
