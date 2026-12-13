@@ -108,3 +108,25 @@ def test_a_non_word_is_marked_not_in_use_and_loses_a_literal_reading_without_par
     messages.analyses["zzq"] = make_analysis("zzq", [], is_word=False, usage="standard", literal_meaning="not applicable")
     coined = asyncio.run(Etymologist(client, "m").analyze(words(), "es"))["zzq"]
     assert (coined.is_word, coined.usage, coined.parts, coined.literal_meaning) == (False, "not_in_use", [], "")
+
+
+def test_combinations_keep_only_a_tree_over_the_parts_innermost_first():
+    from app.etymology import Combination, nested
+
+    c = lambda a, b: Combination(first=a, last=b, form=f"{a}-{b}", meaning="")
+    # bio + de + grad + able: degradable (1-3) holds gradable (2-3); 0-1 crosses 1-3.
+    kept = nested([c(1, 3), c(2, 3), c(0, 1), c(2, 3), c(3, 3), c(2, 5), c(0, 3)], 4)
+    assert [(k.first, k.last) for k in kept] == [(2, 3), (1, 3)]
+    assert nested([c(0, 1)], 2) == []  # the whole word is the node itself
+
+
+def test_combinations_reach_the_card(fake_claude):
+    from app.etymology import Combination
+
+    client, messages = fake_claude
+    messages.analyses["corriendo"] = make_analysis(
+        "corriendo", [("co", "prefix"), ("rr", "root"), ("iendo", "ending")],
+        combinations=[Combination(first=1, last=2, form="rriendo", meaning="x"), Combination(first=0, last=2, form="todo", meaning="")],
+    )
+    result = asyncio.run(Etymologist(client, "m").analyze(words(), "es"))
+    assert [(k.first, k.last) for k in result["corriendo"].combinations] == [(1, 2)]

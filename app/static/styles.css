@@ -1,57 +1,36 @@
+/* A modern lab notebook on near-white paper. Few colours: graphite ink and one ink per
+   kind of morpheme, from Sanzo Wada's "A Dictionary of Color Combinations" (1933); every
+   other fill is a tint of those. Each ink reads at 4.5:1 on its own tint. No borders.
+   Handwriting only for margin notes; a dot grid only behind the figures. */
 :root {
-  --paper: #faf8f3;
-  --card: #ffffff;
-  --ink: #1f1d1a;
-  --muted: #6a655c;
-  --line: #e4dfd4;
-  --accent: #b4532a;
-  --focus: #2f5d8a;
-  --warn-bg: #fbf1dc;
-  --warn-ink: #7a5200;
+  --paper: #faf9f6;
+  --ink: #111314;      /* Black */
+  --muted: #5d5a52;
+  --bone: color-mix(in srgb, var(--ink) 5%, var(--paper)); /* soft fills */
+  --blue: var(--prefix); /* links, focus, notes, the button */
+  --blue-ink: var(--prefix);
+  --focus: var(--prefix);
+  --warn-bg: color-mix(in srgb, var(--root) 10%, var(--paper));
+  --warn-ink: var(--root);
 
   /* One colour per kind of morpheme, also used in the legend. */
-  --prefix: #2f5d8a;
-  --root: #b4532a;
-  --suffix: #2e7a55;
-  --ending: #6b4f96;
-  --infix: #1d7480;
-  --interfix: #1d7480;
-  --combining_form: #8a6100;
+  --prefix: #005b8d;   /* Helvetia Blue */
+  --root: #a84222;     /* Brick Red */
+  --suffix: #1a7444;   /* Diamine Green */
+  --ending: #6450a1;   /* Blue Violet */
+  --infix: #004f46;    /* Dusky Green */
+  --interfix: #004f46;
+  --combining_form: #644b1e; /* Sepia */
 
-  /* Soft colour clouds behind everything. */
-  --cloud-1: rgb(214 140 92 / .16);
-  --cloud-2: rgb(110 160 130 / .13);
-  --cloud-3: rgb(90 130 180 / .12);
-
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  /* Rounded but uneven, like a pebble: no two corners alike. */
-  --pebble: 1.6em 2.4em 1.8em 2.2em / 2.1em 1.5em 2.3em 1.7em;
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #16151a;
-    --card: #1e1d23;
-    --ink: #ece8df;
-    --muted: #a39d92;
-    --line: #34323a;
-    --accent: #e08a62;
-    --focus: #8fb4dc;
-    --warn-bg: #3a2f17;
-    --warn-ink: #f0cf8a;
-    --prefix: #8fb4dc;
-    --root: #e8956c;
-    --suffix: #79c59c;
-    --ending: #b9a2e0;
-    --infix: #6cc3cc;
-    --interfix: #6cc3cc;
-    --combining_form: #e0b65c;
-    --cloud-1: rgb(224 138 98 / .10);
-    --cloud-2: rgb(121 197 156 / .07);
-    --cloud-3: rgb(143 180 220 / .08);
-  }
+  /* Piazzolla for words and prose (it carries polytonic Greek), Azeret Mono for the
+     instrument labels, Mynerve for the margin notes. */
+  --serif: "Piazzolla", "Iowan Old Style", Palatino, Georgia, serif;
+  --mono: "Azeret Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --hand: "Mynerve", "Segoe Print", "Bradley Hand", cursive;
+  --pencil: #6b665d;
+  --label: 500 .66rem/1.4 var(--mono); /* specimen-label caps */
+  --radius: 14px;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -64,25 +43,10 @@ body {
   flex-direction: column;
   background: var(--paper);
   color: var(--ink);
-  font: 16px/1.6 var(--sans);
-  overflow-x: clip;
+  font: 17px/1.6 var(--serif);
 }
 
-/* Three slow clouds of colour drifting behind the page. */
-body::before {
-  content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(28% 22% at 22% 18%, var(--cloud-1), transparent 70%),
-    radial-gradient(24% 26% at 82% 34%, var(--cloud-2), transparent 70%),
-    radial-gradient(30% 20% at 40% 82%, var(--cloud-3), transparent 70%);
-  animation: drift 48s ease-in-out infinite alternate;
-  will-change: transform;
-}
-@keyframes drift {
-  to { transform: translate3d(4%, -3%, 0) rotate(6deg) scale(1.05); }
-}
-
-a { color: inherit; text-underline-offset: 2px; }
+a { color: var(--blue-ink); text-underline-offset: 2px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
@@ -96,29 +60,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: flex; justify-content: space-between; align-items: center;
   padding: 14px clamp(16px, 4vw, 40px);
 }
-.brand { font: 600 1.15rem var(--serif); text-decoration: none; letter-spacing: .01em; }
-.brand::after {
-  /* a small curved underline, like the brackets under each word */
-  content: ""; display: block; height: 6px; margin-top: 1px;
-  border: 2px solid var(--accent); border-top: 0; border-radius: 0 0 50% 50% / 0 0 100% 100%;
-  opacity: .7;
-}
+.brand { font: 600 1.2rem var(--serif); text-decoration: none; letter-spacing: .01em; color: var(--ink); }
 
 .ui-lang, .word-lang {
-  display: inline-flex; border-radius: 999px; padding: 3px;
-  background: color-mix(in srgb, var(--card) 70%, transparent);
-  box-shadow: 0 2px 10px rgb(0 0 0 / .05);
+  display: inline-flex; border-radius: 999px; padding: 3px; background: var(--bone);
 }
 .ui-lang button, .word-lang button {
-  border: 0; background: none; border-radius: 999px; padding: 4px 12px; font-size: .85rem; color: var(--muted);
-  transition: background-color .25s, color .25s;
+  border: 0; background: none; border-radius: 999px; padding: 4px 12px; font: .74rem var(--mono); letter-spacing: .04em; color: var(--muted);
 }
 .ui-lang button[aria-pressed="true"], .word-lang button[aria-checked="true"] {
   background: var(--ink); color: var(--paper);
 }
 
 /* --- Hero: centred until the first search --- */
-main { flex: 1; width: 100%; max-width: 940px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
+main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
 
 .hero {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -127,7 +82,7 @@ main { flex: 1; width: 100%; max-width: 940px; margin: 0 auto; padding: 0 clamp(
 .has-results .hero { padding-top: 4px; }
 
 /* The landing tree: the name itself, unearth = un + earth. */
-.intro { margin: clamp(18px, 4vh, 40px) auto 0; max-width: 780px; }
+.intro { margin: clamp(18px, 4vh, 40px) auto 0; max-width: 760px; }
 .intro .word { font-size: clamp(3rem, 12vw, 5.6rem); }
 .has-results .intro { display: none; }
 
@@ -136,246 +91,210 @@ main { flex: 1; width: 100%; max-width: 940px; margin: 0 auto; padding: 0 clamp(
 
 .search {
   display: flex; width: 100%; max-width: 640px;
-  background: var(--card); border: 1px solid transparent; border-radius: 999px;
-  padding: 6px; box-shadow: 0 10px 34px rgb(0 0 0 / .07), 0 1px 3px rgb(0 0 0 / .04);
-  transition: box-shadow .3s, border-color .3s;
+  background: var(--bone); border-radius: 999px; padding: 6px;
 }
-.search:focus-within { border-color: var(--focus); box-shadow: 0 14px 40px rgb(0 0 0 / .1); }
+.search:focus-within { box-shadow: 0 0 0 2px var(--focus); }
 .search input {
   flex: 1; min-width: 0; border: 0; background: none; outline: none;
   padding: 10px 18px; font: 1.15rem var(--serif); color: var(--ink);
 }
 .search input::-webkit-search-cancel-button { display: none; }
 .go {
-  border: 0; border-radius: 999px; padding: 10px 22px; background: var(--accent); color: #fff; font-weight: 600;
-  transition: transform .3s cubic-bezier(.34, 1.56, .64, 1);
+  border: 0; border-radius: 999px; padding: 10px 22px; background: var(--prefix); color: #fff; font: 600 .82rem var(--mono); letter-spacing: .06em; text-transform: uppercase;
 }
-.go:hover { transform: scale(1.04) rotate(-1deg); }
-.go:disabled { opacity: .6; cursor: progress; transform: none; }
+.go:hover { background: color-mix(in srgb, var(--prefix) 82%, var(--ink)); }
+.go:disabled { opacity: .6; cursor: progress; }
 
 .options { margin-top: 16px; }
 .examples { margin: 18px 0 0; color: var(--muted); font-size: .9rem; }
+/* Each example in its own ink. */
 .example {
+  --k: var(--prefix);
   display: inline-block; text-decoration: none;
-  border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 999px;
-  padding: 2px 12px; margin: 4px 3px;
+  background: color-mix(in srgb, var(--k) 10%, var(--paper)); border-radius: 999px; padding: 2px 12px; margin: 4px 2px;
   font-family: var(--serif); color: var(--ink);
-  rotate: -1.5deg; transition: rotate .3s, translate .3s, border-color .3s;
 }
-.example:nth-of-type(even) { rotate: 1.2deg; translate: 0 3px; }
-.example:nth-of-type(3n) { rotate: -.4deg; translate: 0 -2px; }
-.example:hover { rotate: 0deg; translate: 0 -2px; border-style: solid; border-color: var(--accent); }
+.example:nth-of-type(2) { --k: var(--suffix); }
+.example:nth-of-type(3) { --k: var(--root); }
+.example:nth-of-type(4) { --k: var(--ending); }
+.example:hover { background: color-mix(in srgb, var(--k) 20%, var(--paper)); }
 .has-results .examples { display: none; }
 
 .status { text-align: center; color: var(--muted); min-height: 1.6em; margin: 18px 0 0; }
-.status.error { color: var(--accent); }
+.status.error { color: var(--root); }
 
 /* --- Results --- */
 .results { padding-bottom: 40px; }
 
-.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; list-style: none; padding: 0; margin: 8px 0 20px; font-size: .85rem; color: var(--muted); }
-.legend li::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--k); vertical-align: -1px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; list-style: none; padding: 0; margin: 8px 0 20px; font: var(--label); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.legend li::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--k); }
 
-/* The words of a sentence: underlined in a wave, not boxed. */
 .sentence {
-  display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: center; margin-bottom: 26px;
-  font: 1.2rem var(--serif);
+  display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 22px;
+  font: 1.15rem var(--serif);
 }
-.sentence a {
-  text-decoration: underline wavy color-mix(in srgb, var(--accent) 60%, transparent);
-  text-decoration-thickness: 1.5px; text-underline-offset: 5px;
-}
-.sentence a:hover { text-decoration-color: var(--accent); }
-.sentence span { color: var(--muted); }
+.sentence a { padding: 2px 10px; border-radius: 8px; background: var(--bone); color: var(--ink); text-decoration: none; }
+.sentence a:hover { background: color-mix(in srgb, var(--blue) 18%, var(--paper)); }
+.sentence span { padding: 2px 4px; color: var(--muted); }
 
-/* Each word floats free on the page; a wavy line separates one from the next. */
 .card:focus { outline: none; }
-.card:focus-visible { outline: 2px solid var(--focus); outline-offset: 8px; border-radius: var(--pebble); }
+.card:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--radius); }
 .card {
-  position: relative;
-  padding: 6px 0 18px; margin-bottom: 34px;
+  padding: clamp(10px, 2vw, 20px) 0; margin-bottom: 40px;
   scroll-margin-top: 16px;
 }
-.card + .card { padding-top: 46px; }
-.card + .card::before {
-  content: ""; position: absolute; top: 0; left: 50%; width: min(420px, 70%); height: 14px;
-  translate: -50% 0; rotate: -1deg;
-  background: color-mix(in srgb, var(--muted) 45%, transparent);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='14' viewBox='0 0 60 14'%3E%3Cpath d='M0 7 C10 0 20 0 30 7 S50 14 60 7' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") 0 0 / 60px 14px repeat-x;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='14' viewBox='0 0 60 14'%3E%3Cpath d='M0 7 C10 0 20 0 30 7 S50 14 60 7' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") 0 0 / 60px 14px repeat-x;
-}
-.card-top { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 14px; text-align: center; }
-.badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.badge {
-  font-size: .75rem; padding: 2px 11px; border-radius: 999px; white-space: nowrap; color: var(--muted);
-  background: color-mix(in srgb, var(--muted) 10%, transparent);
-}
-.badge:nth-child(odd) { rotate: -1deg; }
-.badge:nth-child(even) { rotate: .8deg; }
-.badge.low { color: var(--warn-ink); background: var(--warn-bg); }
-.badge.engine { background: none; border: 1px dashed color-mix(in srgb, var(--muted) 40%, transparent); }
-.badge.colloquial { color: color-mix(in srgb, var(--suffix) 80%, var(--ink)); background: color-mix(in srgb, var(--suffix) 13%, transparent); }
-.badge.not_in_use { color: var(--ending); background: color-mix(in srgb, var(--ending) 13%, transparent); }
+.card-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+/* Badges told apart by colour, not by outline. */
+.badge { font: var(--label); text-transform: uppercase; letter-spacing: .1em; padding: 3px 10px; border-radius: 999px; background: var(--bone); color: var(--ink); white-space: nowrap; }
+.badge.engine { background: color-mix(in srgb, var(--blue) 16%, var(--paper)); }
+.badge.high { background: color-mix(in srgb, var(--suffix) 12%, var(--paper)); color: var(--suffix); }
+.badge.medium { background: color-mix(in srgb, var(--combining_form) 12%, var(--paper)); color: var(--combining_form); }
+.badge.low { background: color-mix(in srgb, var(--root) 12%, var(--paper)); color: var(--root); }
+.badge.colloquial { background: color-mix(in srgb, var(--interfix) 12%, var(--paper)); color: var(--interfix); }
+.badge.not_in_use { background: color-mix(in srgb, var(--ending) 12%, var(--paper)); color: var(--ending); }
 .corrected { margin: 0; font-size: .92rem; color: var(--muted); }
 .corrected b { color: var(--ink); font: 600 1.05rem var(--serif); }
 .corrected s { font-family: var(--serif); }
-.exact-link { display: inline-block; margin-left: 4px; color: var(--muted); }
+.exact-link { margin-left: 2px; }
 
 /* --- The word tree: word → bracketed parts → their meanings → today's meaning --- */
 .tree {
-  position: relative; overflow: clip; /* boxes dragged to an edge never widen the page */ margin: 10px 0 4px; padding: 26px 12px 34px;
+  position: relative; overflow: clip; /* boxes dragged to an edge never widen the page */ margin: 14px 0 4px; padding: 34px 12px 30px;
   display: flex; flex-direction: column; align-items: center; text-align: center;
-  /* a warm glow under the word instead of a frame */
-  background: radial-gradient(46% 38% at 50% 22%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 75%);
+  border-radius: var(--radius);
+  /* An engineer's dot grid, fading out towards the edges. */
+  background:
+    radial-gradient(ellipse at center, transparent 45%, var(--paper) 92%),
+    radial-gradient(circle, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.4px) 0 0 / 18px 18px;
+}
+/* Each tree is a numbered figure, labelled by hand in the margin. */
+.intro { counter-reset: fig 1; }
+#cards { counter-reset: fig; }
+.card { counter-increment: fig; }
+.tree::before {
+  content: "fig. " counter(fig); position: absolute; left: 14px; top: 6px;
+  font: 1.05rem var(--hand); color: var(--pencil);
 }
 .tree > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.tree > svg path {
-  fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 2 6; stroke-linecap: round; opacity: .8;
-}
-/* While the pointer is over a tree, its dots drift down, from the parts to the meaning. */
-.tree:hover > svg path { animation: flow 1.6s linear infinite; }
-@keyframes flow { to { stroke-dashoffset: -16; } }
+/* Technical-drawing wires: a fine pencil line with a dot where it leaves and lands. */
+.tree > svg path { fill: none; stroke: var(--pencil); stroke-width: 1.1; }
+.tree > svg circle { fill: var(--pencil); }
 
-/* The pieces rise into place, one after another, and can be dragged around. */
-#cards.settled .tree .gloss, #cards.settled .tree .node { animation: none; }
-.tree .gloss { animation: rise .6s cubic-bezier(.2, .8, .3, 1.2) backwards; animation-delay: calc(var(--i, 0) * 90ms + 100ms); }
-.tree .node { animation: rise .6s cubic-bezier(.2, .8, .3, 1.2) .45s backwards; }
-@keyframes rise { from { opacity: 0; transform: translateY(18px) rotate(0deg) scale(.9); } }
+/* The boxes rise into place, one after another, and can be dragged around. */
+#cards.settled .tree .gloss, #cards.settled .tree .combo, #cards.settled .tree .node { animation: none; }
+.tree .gloss { animation: rise .5s cubic-bezier(.2, .8, .3, 1.2) backwards; animation-delay: calc(var(--i, 0) * 80ms + 100ms); }
+.tree .combo { animation: rise .5s cubic-bezier(.2, .8, .3, 1.2) .35s backwards; }
+.tree .node { animation: rise .5s cubic-bezier(.2, .8, .3, 1.2) .45s backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.96); } }
 @media (hover: hover) and (pointer: fine) {
 .tree.wired .movable {
   cursor: grab; user-select: none;
-  transition: translate .6s cubic-bezier(.34, 1.56, .64, 1), scale .45s cubic-bezier(.34, 1.56, .64, 1), transform .45s cubic-bezier(.34, 1.56, .64, 1), box-shadow .25s;
+  transition: translate .6s cubic-bezier(.34, 1.56, .64, 1), scale .45s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s;
 }
-.tree.wired .gloss.movable:hover, .tree.wired .node.movable:hover { --tilt: 0deg; box-shadow: 0 8px 24px rgb(0 0 0 / .10); }
+.tree.wired .movable:hover { box-shadow: 0 6px 20px rgb(0 0 0 / .08); }
+.tree.wired .word.movable:hover { box-shadow: none; }
 .tree.wired .movable.dragging {
-  cursor: grabbing; z-index: 2; scale: 1.06; --tilt: 0deg;
-  transition: scale .15s ease-out, transform .2s, box-shadow .2s;
-  box-shadow: 0 16px 36px rgb(0 0 0 / .18);
+  cursor: grabbing; z-index: 2; scale: 1.05;
+  transition: scale .15s ease-out, box-shadow .2s;
+  box-shadow: 0 14px 32px rgb(0 0 0 / .16);
 }
 }
-/* A dragged part paints above the definition (the list is its own stacking context). */
-.glosses:has(.dragging) { z-index: 2; }
-.tree-hint { position: absolute !important; right: 14px; bottom: 6px; margin: 0; font: italic .74rem var(--serif); color: var(--muted); opacity: .8; pointer-events: none; z-index: 0 !important; }
+/* A dragged part paints above the definition box (the list is its own stacking context). */
+.glosses:has(.dragging), .combos:has(.dragging) { z-index: 2; }
+.tree-hint { position: absolute !important; right: 12px; bottom: 6px; margin: 0; font: .66rem var(--mono); color: var(--muted); pointer-events: none; z-index: 0 !important; }
 .tree:not(.wired) .tree-hint { display: none; }
 @media not ((hover: hover) and (pointer: fine)) { .tree-hint { display: none; } }
 .tree > :not(svg) { position: relative; z-index: 1; }
 
-.word { margin: 0; font: 500 clamp(2.3rem, 8vw, 4rem)/1.1 var(--serif); letter-spacing: .01em; word-break: break-word; }
-.word .seg { display: inline-block; position: relative; padding: 0 .05em .34em; color: var(--k, var(--ink)); }
+.word { margin: 0; font: 400 clamp(2.4rem, 8vw, 4.2rem)/1.1 var(--serif); letter-spacing: -.01em; word-break: break-word; }
+.word .seg { display: inline-block; position: relative; padding: 0 .04em .3em; color: var(--k, var(--ink)); }
 .word .seg::after {
-  /* a curved bracket under each part */
-  content: ""; position: absolute; left: .08em; right: .08em; bottom: 0; height: .26em;
-  border: 2.5px solid var(--k, var(--muted)); border-top: 0;
-  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  content: ""; position: absolute; left: .06em; right: .06em; bottom: 0; height: .14em;
+  background: var(--k, var(--muted)); border-radius: 999px; opacity: .8;
 }
-.lemma { margin: 6px 0 0; color: var(--muted); font-size: .92rem; }
+/* Wires pass behind the base form, on a patch of white. */
+.lemma { width: fit-content; margin: 6px auto 0; padding: 0 12px; color: var(--pencil); font: 1.05rem var(--hand); background: var(--paper); border-radius: 8px; }
 
-/* The parts float at uneven heights, each tilted its own way. */
+/* Each part on a tint of its own colour; the fill hides the wires that pass behind it. */
 .glosses {
-  display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 26px;
-  list-style: none; padding: 0; margin: 50px 0 0;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 14px 22px;
+  list-style: none; padding: 0; margin: 46px 0 0;
 }
 .gloss {
-  --tilt: -1.8deg; --lift: 8px;
   display: flex; flex-direction: column; align-items: center; max-width: 220px;
-  padding: 12px 18px 14px; line-height: 1.35;
-  background: color-mix(in srgb, var(--k) 10%, var(--card));
-  border-radius: 46% 54% 42% 58% / 38% 44% 56% 62%;
-  transform: translateY(var(--lift)) rotate(var(--tilt));
+  padding: 10px 16px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--k) 10%, var(--paper));
+  line-height: 1.35;
 }
-.gloss:nth-child(3n + 2) { --tilt: 1.4deg; --lift: -10px; border-radius: 58% 42% 55% 45% / 52% 36% 64% 48%; }
-.gloss:nth-child(3n) { --tilt: -.6deg; --lift: 16px; border-radius: 40% 60% 48% 52% / 60% 46% 54% 40%; }
-.card:nth-child(even) .gloss { --tilt: 1.6deg; }
-.card:nth-child(even) .gloss:nth-child(3n + 2) { --tilt: -1.2deg; }
-.g-kind { font-size: .68rem; text-transform: uppercase; letter-spacing: .09em; color: var(--k); font-weight: 600; }
+.g-kind { font: var(--label); text-transform: uppercase; letter-spacing: .1em; color: var(--k); }
 .g-form { font: 600 1.3rem/1.25 var(--serif); color: var(--k); margin-top: 2px; }
-.g-lang { font-size: .82rem; color: var(--muted); }
+.g-lang { font: var(--label); font-weight: 500; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
 .g-meaning { margin-top: 4px; font: 1rem/1.35 var(--serif); }
 
-.node {
-  --tilt: -.7deg;
-  margin-top: 52px; max-width: 560px; padding: 16px 30px 18px;
-  background: color-mix(in srgb, var(--accent) 6%, var(--card));
-  border-radius: 2.2em 3.2em 2.6em 3em / 2.8em 2em 3.2em 2.4em;
-  box-shadow: 0 6px 26px rgb(0 0 0 / .05);
-  transform: rotate(var(--tilt));
+/* Intermediate forms: plainer than the parts, one row per step of the building. */
+.combos {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 22px;
+  list-style: none; padding: 0; margin: 40px 0 0;
 }
-.card:nth-child(even) .node { --tilt: .6deg; }
-.node-word { font: 600 1.45rem/1.25 var(--serif); }
-.node-literal { margin: 2px 0 0 !important; color: var(--muted); font: italic 1rem var(--serif); }
-.node-def { margin: 6px 0 0 !important; font: 1.08rem/1.45 var(--serif); }
-.node-usage { margin: 8px 0 0 !important; font-size: .85rem; color: color-mix(in srgb, var(--suffix) 85%, var(--ink)); }
-.node-usage::before { content: "◦ "; }
+.combo {
+  display: flex; flex-direction: column; align-items: center; max-width: 260px;
+  padding: 8px 18px 10px; border-radius: 12px; background: var(--bone); line-height: 1.3;
+}
+.c-form { font: 600 1.2rem/1.25 var(--serif); }
+.c-meaning { margin-top: 2px; font: .95rem/1.35 var(--serif); color: var(--muted); }
+.coined-word .combo { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ending) 9%, var(--paper)) 0 8px, var(--paper) 8px 14px); }
 
-/* A word nobody uses: its pieces drawn in dashes, as a sketch of what it could be. */
-.coined-word .gloss, .coined-word .node { background: transparent; border: 1.5px dashed color-mix(in srgb, var(--k, var(--ending)) 70%, transparent); box-shadow: none; }
+.node {
+  margin-top: 46px; max-width: 560px; padding: 14px 24px 16px;
+  border-radius: 14px; background: var(--bone);
+}
+.node-word { font: 600 1.5rem/1.25 var(--serif); }
+.node-literal { margin: 4px 0 0 !important; color: var(--pencil); font: 1.05rem var(--hand); }
+.node-def { margin: 6px 0 0 !important; font: 1.08rem/1.45 var(--serif); }
+.node-usage { margin: 6px 0 0 !important; font-size: .88rem; color: var(--interfix); }
+
+/* A word nobody uses: its pieces hatched, a sketch of what it could be. */
+.coined-word .gloss, .coined-word .node {
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--k, var(--ending)) 9%, var(--paper)) 0 8px, var(--paper) 8px 14px);
+}
 .coined-word .node { --k: var(--ending); }
 .coined-word .node-usage { color: var(--ending); }
 .card .coined {
-  max-width: 560px; margin: 10px auto 0; padding: 10px 18px; text-align: center;
-  font: italic .98rem/1.45 var(--serif); color: var(--ending);
-  background: color-mix(in srgb, var(--ending) 9%, transparent); border-radius: var(--pebble);
+  max-width: 560px; margin: 12px auto 0; padding: 8px 16px; border-radius: 12px; text-align: center;
+  font-size: .92rem; color: var(--ending); background: color-mix(in srgb, var(--ending) 10%, var(--paper));
 }
 
-/* Parts that wrap get no wires and no lift, but keep their tilt and their pebble shape. */
-.tree:not(.wired) .glosses { margin-top: 24px; }
-.tree:not(.wired) .node { margin-top: 24px; }
-.tree:not(.wired) .gloss { --lift: 0px; border-radius: var(--pebble); }
-.tree:not(.wired) .gloss:nth-child(even) { border-radius: 2.2em 1.5em 2.4em 1.7em / 1.6em 2.3em 1.5em 2.1em; }
+/* Parts that wrap or stack keep their wires, which pass behind the parts above. */
+.tree:not(.wired) .glosses { margin-top: 34px; }
+.tree:not(.wired) .node { margin-top: 34px; }
 
-.card h3 { margin: 22px 0 4px; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.card h3 { margin: 18px 0 4px; font: var(--label); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .card p { margin: 0; }
 
-/* The text under the tree drifts left or right, card after card. */
-.card-body { max-width: 660px; margin: 0 auto; }
-.card:nth-child(odd) .card-body { margin: 0 auto 0 3%; }
-.card:nth-child(even) .card-body { margin: 0 3% 0 auto; }
-
-/* History: a winding trail of forms, not a row of boxes. */
-.history { display: flex; flex-wrap: wrap; align-items: center; list-style: none; padding: 6px 0 12px; margin: 6px 0 0; row-gap: 14px; }
+.history { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; list-style: none; padding: 0; margin: 8px 0 0; }
 .history li { display: flex; align-items: center; }
-.history li:nth-child(even) { translate: 0 10px; }
-.history li + li::before {
-  /* a little arc from one form to the next, bending down then up */
-  content: ""; width: 34px; height: 12px; margin: 0 8px;
-  border: 1.5px dashed color-mix(in srgb, var(--muted) 70%, transparent);
-  border-top: 0; border-radius: 0 0 50% 50% / 0 0 100% 100%;
-}
-.history li:nth-child(odd) + li::before { translate: 0 -8px; }
-.history li:nth-child(even) + li::before { border-top: 1.5px dashed color-mix(in srgb, var(--muted) 70%, transparent); border-bottom: 0; border-radius: 50% 50% 0 0 / 100% 100% 0 0; translate: 0 2px; }
-.step { line-height: 1.3; }
-.step .lang { display: block; font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-.step .form { font: italic 1.1rem var(--serif); }
+.history li + li::before { content: "→"; color: var(--muted); margin: 0 10px; }
+.step { padding: 6px 12px; border-radius: 10px; background: var(--bone); line-height: 1.3; }
+.step .lang { display: block; font: var(--label); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+.step .form { font: italic 1.05rem var(--serif); }
 .step .gloss-step { display: block; font-size: .82rem; color: var(--muted); }
 
-.card .note, .card .unsourced { margin-top: 20px; padding: 10px 18px; border-radius: var(--pebble); font-size: .92rem; }
-.note { background: color-mix(in srgb, var(--focus) 8%, transparent); }
+.card .note, .card .unsourced { margin-top: 18px; padding: 10px 14px; border-radius: 10px; font-size: .92rem; }
+.note { background: color-mix(in srgb, var(--blue) 12%, var(--paper)); }
 .unsourced { background: var(--warn-bg); color: var(--warn-ink); }
 
-.card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 20px; font-size: .85rem; color: var(--muted); }
+.card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 22px; font-size: .85rem; color: var(--muted); }
 .card-foot a { margin-right: 10px; overflow-wrap: anywhere; }
-.copy {
-  border: 1px dashed color-mix(in srgb, var(--muted) 50%, transparent); background: none; border-radius: 999px; padding: 3px 14px; font-size: .85rem;
-  transition: rotate .3s, border-color .3s;
-}
-.copy:hover { rotate: -2deg; border-style: solid; border-color: var(--accent); }
+.copy { border: 0; background: var(--bone); border-radius: 999px; padding: 4px 14px; font: .74rem var(--mono); letter-spacing: .04em; }
+.copy:hover { background: color-mix(in srgb, var(--blue) 18%, var(--paper)); }
 
 /* A quick Wiktionary-only answer while the model writes: a soft pulse on the cards. */
 #cards.provisional .card { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .72; } }
 
-/* While loading: three pebbles breathing where the word will be. */
-.skeleton {
-  position: relative; height: 230px; margin: 10px auto 22px; max-width: 520px;
-  background:
-    radial-gradient(30% 16% at 50% 14%, var(--line), transparent 72%),
-    radial-gradient(16% 14% at 26% 56%, var(--line), transparent 72%),
-    radial-gradient(16% 14% at 50% 60%, var(--line), transparent 72%),
-    radial-gradient(16% 14% at 74% 54%, var(--line), transparent 72%),
-    radial-gradient(40% 14% at 50% 90%, var(--line), transparent 72%);
-  animation: breathe 1.6s ease-in-out infinite;
-}
-@keyframes breathe { 50% { opacity: .45; transform: scale(.98); } }
+.skeleton { height: 220px; border-radius: var(--radius); margin-bottom: 22px; background: linear-gradient(90deg, var(--paper), var(--bone), var(--paper)); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }
+@keyframes shimmer { to { background-position: -200% 0; } }
 
 .footer { text-align: center; color: var(--muted); font-size: .82rem; padding: 18px clamp(16px, 4vw, 40px) 26px; }
 .footer p { max-width: 640px; margin: 0 auto; }
@@ -383,15 +302,10 @@ main { flex: 1; width: 100%; max-width: 940px; margin: 0 auto; padding: 0 clamp(
 @media (max-width: 560px) {
   .go { padding: 10px 16px; }
   .history { flex-direction: column; align-items: flex-start; }
-  .history li { flex-direction: column; align-items: flex-start; translate: none !important; }
-  .history li:nth-child(n) + li::before { width: 12px; height: 22px; margin: 4px 14px; border: 0; border-left: 1.5px dashed color-mix(in srgb, var(--muted) 70%, transparent); border-radius: 0; translate: none !important; }
-  .history li:nth-child(even) { margin-left: 18px; }
-  /* On a phone the parts zigzag down the screen instead of stacking. */
-  .glosses { flex-direction: column; align-items: flex-start; gap: 12px; }
-  .gloss { max-width: 82%; align-items: flex-start; text-align: left; }
-  .gloss:nth-child(even) { align-self: flex-end; text-align: right; align-items: flex-end; }
-  .gloss:nth-child(3n) { margin-left: 8%; }
-  .card:nth-child(n) .card-body { margin: 0 auto; }
+  .history li + li::before { content: "↓"; margin: 4px 12px; }
+  .history li { flex-direction: column; align-items: flex-start; }
+  .glosses { flex-direction: column; align-items: stretch; }
+  .gloss { max-width: none; align-items: flex-start; text-align: left; }
 }
 
 @media (prefers-reduced-motion: reduce) {

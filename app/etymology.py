@@ -31,6 +31,15 @@ class Part(BaseModel):
     meaning: str = Field(description="What it meant, in a few words.")
 
 
+class Combination(BaseModel):
+    """A form made by joining neighbouring parts before the whole word was made."""
+
+    first: int = Field(description="Number of its first part, counting the parts from 0.")
+    last: int = Field(description="Number of its last part (inclusive).")
+    form: str = Field(description="The form they make, e.g. 'constructor' in deconstructor or 'degradable' in biodegradable.")
+    meaning: str = Field(description="What that form means, in a few words.")
+
+
 class Step(BaseModel):
     """One stage in the word's history."""
 
@@ -50,6 +59,9 @@ class WordAnalysis(BaseModel):
     )
     usage_note: str = Field(description="Colloquial: where, by whom and since when it is used. Not in use: that it isn't. Else empty.")
     parts: list[Part]
+    combinations: list[Combination] = Field(
+        description="The intermediate forms, innermost first: parts joined into a word before the whole was made. Empty when the parts joined at once."
+    )
     literal_meaning: str
     definition: str
     explanation: str
@@ -83,6 +95,7 @@ modern spelling and explain the change in the note.
 - A word with no internal structure is a single "root" part; still give its origin.
 - For each part give the language it comes from, its form there and its meaning. Name languages \
 and write every explanation in the reader's language.
+- combinations: how the word was built, step by step, when it was not made from all its parts at once. Each entry joins neighbouring parts (numbered from 0) into a form that exists on its own: deconstructor = de (0) + construct (1) + or (2) was made as de + constructor, so give {first: 1, last: 2, form: "constructor"}; biodegradable gives {first: 1, last: 3, form: "degradable"} when its parts are bio, de, grad, able. List the innermost first; entries may nest but never overlap partly, and none covers the whole word. Leave it empty for a word made in one go, or when unsure.
 - literal_meaning: what the parts say when read together ("the one who sits in front").
 - definition: the current meaning in one plain sentence.
 - explanation: two to four sentences on how the literal sense led to today's meaning.
@@ -146,6 +159,24 @@ def build_prompt(words: list[WordRequest], ui: UiLang) -> str:
     return "\n".join(blocks)
 
 
+def nested(combinations: list[Combination], n: int) -> list[Combination]:
+    """The combinations that make a tree over ``n`` parts, innermost first.
+
+    One that covers fewer than two parts, falls outside them, covers the whole word,
+    repeats another or partly overlaps one listed before it is dropped: drawn, it
+    would wire a part into two places.
+    """
+    kept: list[Combination] = []
+    for c in combinations:
+        if not 0 <= c.first < c.last < n or c.last - c.first == n - 1:
+            continue
+        disjoint_or_nested = lambda k: (c.last < k.first or k.last < c.first or (c.first <= k.first and k.last <= c.last)
+                                        or (k.first <= c.first and c.last <= k.last))
+        if all(disjoint_or_nested(k) and (k.first, k.last) != (c.first, c.last) for k in kept):
+            kept.append(c)
+    return sorted(kept, key=lambda c: c.last - c.first)
+
+
 def collect(answer: Analysis, words: list[WordRequest]) -> dict[str, WordAnalysis]:
     """The analyses of the words asked about, keyed by word.
 
@@ -173,6 +204,7 @@ def collect(answer: Analysis, words: list[WordRequest]) -> dict[str, WordAnalysi
             analysis.history, analysis.confidence = [], "low"
             if not analysis.parts:
                 analysis.literal_meaning = ""  # nothing to read literally ("not applicable")
+        analysis.combinations = nested(analysis.combinations, len(analysis.parts))
         results[analysis.word] = analysis
     return results
 

@@ -352,8 +352,8 @@ def manifest(base: str) -> dict:
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
-        "background_color": "#faf8f3",
-        "theme_color": "#b4532a",
+        "background_color": "#faf9f6",
+        "theme_color": "#005b8d",
         "icons": [
             {"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"},
             {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},

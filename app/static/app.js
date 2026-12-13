@@ -271,6 +271,8 @@ function render(data, provisional = false) {
   $$("#cards .tree").forEach((tree) => {
     makeMovable(tree);
     const offsets = sameSearch && moved.get(tree.closest(".card").id);
+    // Restored by position, so only onto the same boxes (the model's answer may add intermediate forms).
+    if (offsets && offsets.length !== $$(".movable", tree).length) offsets.length = 0;
     if (offsets) {
       $$(".movable", tree).forEach((m, i) => {
         const [dx, dy] = offsets[i] || [];
@@ -305,6 +307,11 @@ function card(w) {
   const hasNode = w.definition || w.literal_meaning;
   const coined = !w.is_word && parts.length > 0; // not in use, but built from real parts
   const usage = w.usage && w.usage !== "standard" && (w.is_word || coined) ? w.usage : null;
+  // Intermediate forms (constructor in deconstructor), one row per level of nesting,
+  // the innermost nearest the parts. The server sends them innermost first.
+  const combos = (w.combinations || []).map((c) => ({ ...c }));
+  combos.forEach((c) => (c.depth = 1 + Math.max(0, ...combos.filter((k) => k !== c && c.first <= k.first && k.last <= c.last).map((k) => k.depth || 0))));
+  const levels = [...new Set(combos.map((c) => c.depth))].sort((a, b) => a - b).map((d) => combos.filter((c) => c.depth === d).sort((a, b) => a.first - b.first));
 
   return h(
     "article",
@@ -367,6 +374,20 @@ function card(w) {
             )
           )
         : null,
+      levels.map((row) =>
+        h(
+          "ol",
+          { class: "combos", lang: state.ui },
+          row.map((c) =>
+            h(
+              "li",
+              { class: "combo", "data-first": c.first, "data-last": c.last },
+              h("span", { class: "c-form", lang: w.language }, c.form),
+              c.meaning ? h("span", { class: "c-meaning" }, c.meaning) : null
+            )
+          )
+        )
+      ),
       hasNode
         ? h(
             "div",
@@ -416,8 +437,8 @@ function card(w) {
 // --- Wires: dashed lines from each part to its meaning, and on to the definition -------
 const SVG = "http://www.w3.org/2000/svg";
 
-/** Redraws a card's wires from where its boxes landed. Glosses that wrap to a
- * second row (narrow screens) get no wires: they read as a list instead. */
+/** Redraws a card's wires from where its pieces landed. The "wired" class marks
+ * parts in one row, the only layout where they lift and can be dragged. */
 function wire(tree) {
   const svg = tree.querySelector("svg");
   const at = (el, edge) => {
@@ -434,27 +455,40 @@ function wire(tree) {
   if (flipped) follow(tree, 500); // the parts glide to their new heights: the wires follow them
   if (!oneRow) tree.querySelectorAll(".movable").forEach(putBack); // a list has no room for moved boxes
   const box = tree.getBoundingClientRect(); // measured after the class, which changes the spacing
+  // Wired in every layout: when the parts wrap or stack (a phone), a line to a lower
+  // part passes behind the ones above it, which hide it (CSS fills their circles).
   const lines = [];
-  if (oneRow) {
-    glosses.forEach((g, i) => segs[i] && lines.push([at(segs[i], "bottom"), at(g, "top")]));
-    if (node) {
-      const [x, y] = at(node, "top");
-      const from = glosses.length ? glosses : [$(".lemma", tree) || $(".word", tree)];
-      from.forEach((g, i) => lines.push([at(g, "bottom"), [x + (i - (from.length - 1) / 2) * 14, y]]));
-    }
-  }
+  glosses.forEach((g, i) => segs[i] && lines.push([at(segs[i], "bottom"), at(g, "top")]));
+  // Each intermediate form, and then the definition, is wired from the pieces it joins:
+  // the parts and smaller forms inside its span that no other form inside it holds.
+  const units = [...glosses.map((g, i) => [i, i, g]), ...$$(".combo", tree).map((c) => [+c.dataset.first, +c.dataset.last, c])];
+  const inside = (u, span) => u !== span && span[0] <= u[0] && u[1] <= span[1];
+  const pieces = (span) => units.filter((u) => inside(u, span) && !units.some((v) => inside(u, v) && inside(v, span))).sort((a, b) => a[0] - b[0]).map((u) => u[2]);
+  const join = (from, el) => {
+    const [x, y] = at(el, "top");
+    from.forEach((g, i) => lines.push([at(g, "bottom"), [x + (i - (from.length - 1) / 2) * 14, y]]));
+  };
+  units.forEach((u) => u[0] !== u[1] && join(pieces(u), u[2]));
+  if (node) join(glosses.length ? pieces([0, glosses.length - 1]) : [$(".lemma", tree) || $(".word", tree)], node);
   svg.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("aria-hidden", "true");
+  const dot = (x, y) => {
+    const c = document.createElementNS(SVG, "circle");
+    c.setAttribute("cx", x.toFixed(1));
+    c.setAttribute("cy", y.toFixed(1));
+    c.setAttribute("r", "2.2");
+    return c;
+  };
   svg.replaceChildren(
-    ...lines.map(([[x1, y1], [x2, y2]]) => {
-      // A soft S-curve, leaving and entering each box vertically.
+    ...lines.flatMap(([[x1, y1], [x2, y2]]) => {
+      // A soft S-curve, leaving and entering each box vertically, a dot at each end.
       [y1, y2] = [y1 + 6, y2 - 6];
       const mid = (y1 + y2) / 2;
       const path = document.createElementNS(SVG, "path");
       const f = (n) => n.toFixed(1);
       path.setAttribute("d", `M${f(x1)} ${f(y1)} C${f(x1)} ${f(mid)} ${f(x2)} ${f(mid)} ${f(x2)} ${f(y2)}`);
-      return path;
+      return [path, dot(x1, y1), dot(x2, y2)];
     })
   );
 }
@@ -483,7 +517,7 @@ function putBack(el) {
 /** The word, each part and the definition can be dragged; the wires follow. A
  * double-click sends a box back. Only while the tree is wired. */
 function makeMovable(tree) {
-  for (const el of tree.querySelectorAll(".word, .gloss, .node")) {
+  for (const el of tree.querySelectorAll(".word, .gloss, .combo, .node")) {
     el.classList.add("movable");
     el.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || !finePointer.matches || !tree.classList.contains("wired") || el.classList.contains("dragging")) return;

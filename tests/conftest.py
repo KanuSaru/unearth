@@ -22,6 +22,7 @@ def make_analysis(word: str, parts: list[tuple[str, str]] | None = None, **overr
         usage="standard",
         usage_note="",
         parts=[Part(segment=s, kind=k, origin_language="latín", origin_form=s, meaning="significado") for s, k in parts],
+        combinations=[],
         literal_meaning="sentido literal",
         definition="definición",
         explanation="explicación",

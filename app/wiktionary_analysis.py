@@ -253,7 +253,7 @@ class WiktionaryAnalyst:
         lemma = w.lemma or w.word
         if not sketches:
             return WordAnalysis(
-                word=w.word, lemma=lemma, is_word=True, usage="standard", usage_note="", parts=[], literal_meaning="", definition="",
+                word=w.word, lemma=lemma, is_word=True, usage="standard", usage_note="", parts=[], combinations=[], literal_meaning="", definition="",
                 explanation="", history=[], confidence="low", sourced=False, note="",
             )
         ordered = self._preferred(sketches, w, ui)
@@ -314,7 +314,7 @@ class WiktionaryAnalyst:
         found_parts = bool(self._parts(sketches)) and not note
         confidence = "high" if found_parts and chain else "medium" if found_parts or chain else "low"
         return WordAnalysis(
-            word=w.word, lemma=lemma, is_word=True, parts=parts, literal_meaning=literal,
+            word=w.word, lemma=lemma, is_word=True, parts=parts, combinations=[], literal_meaning=literal,
             # Spanish Wiktionary's extract keeps no labels: either Wiktionary saying so is enough.
             usage="colloquial" if any(s.informal for s in sketches) else "standard", usage_note="",
             definition=definition, explanation=explanation, history=history, confidence=confidence,

@@ -6,14 +6,14 @@
 
 Unearth breaks English and Spanish words into their etymological parts (prefixes, roots, suffixes, inflectional endings) and explains what each part meant, so that anyone can understand a word through its origin. The name is its own first example, drawn on the home page: *unearth* = *un-* ("undo, take out of") + *earth*, literally "take out of the earth". Type a word or a whole sentence in the search bar; every content word gets a card with:
 
-- the word drawn as a tree: each coloured part bracketed and wired to its original form, source language and meaning, and all of them to the word's literal sense (*presidente*: "the one who sits in front") and current meaning. With a mouse or trackpad, when the parts fit in one row, the pieces can be dragged around and the wires follow (double-click puts one back);
+- the word drawn as a tree: each coloured part bracketed and wired to its original form, source language and meaning, and all of them to the word's literal sense (*presidente*: "the one who sits in front") and current meaning. When the word was built in steps, the intermediate forms sit in between, each wired from the parts it joins (*biodegradable* = *bio-* + *degradable*, and *degradable* = *de-* + *grad* + *-able*). With a mouse or trackpad, when the parts fit in one row, the pieces can be dragged around and the wires follow (double-click puts one back);
 - how the literal sense led to the current meaning;
 - the chain of forms from the oldest attested one to today's word;
 - links to the Wiktionary entries it is based on, and a warning when part of the analysis is not backed by them.
 
 Misspelt words are corrected before the analysis, and the card says so ("Showing results for *acción* · you typed ~~accion~~"): a missing or misplaced accent or ñ (*accion*, *nino*), a page Wiktionary marks as a misspelling (*unbeleivable*), or another slip of one or two letters (*presidnete*). A word that is right in the other language is analysed as typed, with a link to the likelier word (*arbol* with Detect and the Spanish interface: "Did you mean *árbol*?"). A corrected card also links to the word as typed (`/w/<word>?exact=1`), for a coinage or a slang word that happens to sit one letter from a real one.
 
-Colloquial words count too: slang, regional and internet words (*guay*, *chido*, *rizz*) get a "Colloquial" tag, their informal meaning, and where and since when they are used. A word nobody uses but that is built from real parts (*desenamorable*, "that one can fall out of love with") is still broken down, drawn in dashed lines and marked "Not in use": its parts are real morphemes with their real origins, and the card says what it would mean, with no history and low confidence. A string with no real parts (*asdfgh*) is only marked as not a word.
+Colloquial words count too: slang, regional and internet words (*guay*, *chido*, *rizz*) get a "Colloquial" tag, their informal meaning, and where and since when they are used. A word nobody uses but that is built from real parts (*desenamorable*, "that one can fall out of love with") is still broken down, drawn with striped boxes and marked "Not in use": its parts are real morphemes with their real origins, and the card says what it would mean, with no history and low confidence. A string with no real parts (*asdfgh*) is only marked as not a word.
 
 It is meant for classrooms and academic work: answers cite their sources, say how confident they are, and can be copied as plain text.
 
@@ -152,4 +152,4 @@ The public address, https://unearth.erickdonado.com, goes through [render-proxy]
 
 ## Credits and licence
 
-Etymologies and definitions come from [Wiktionary](https://www.wiktionary.org/), available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); each card links to its pages. The code is under the MIT licence (see `LICENSE`).
+Etymologies and definitions come from [Wiktionary](https://www.wiktionary.org/), available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); each card links to its pages. The code is under the MIT licence (see `LICENSE`). The fonts, served from `app/static/fonts/`, are [Piazzolla](https://fonts.google.com/specimen/Piazzolla), [Azeret Mono](https://fonts.google.com/specimen/Azeret+Mono) and [Mynerve](https://fonts.google.com/specimen/Mynerve), under the [SIL Open Font License 1.1](https://openfontlicense.org); their licence files sit beside them.
