@@ -198,7 +198,7 @@ def page(
         f'  <meta property="og:image" content="{base}/static/{"og.png" if ui == "es" else "og-en.png"}">',
         '  <meta property="og:image:width" content="1200">',
         '  <meta property="og:image:height" content="630">',
-        f'  <meta property="og:image:alt" content="{escape(t["introLabel"])}: un + earth">',
+        f'  <meta property="og:image:alt" content="{"biodegradable = bio + de + grad + able, con degradable como paso intermedio" if ui == "es" else "biodegradable = bio + de + grad + able, built on degradable"}">',
         f'  <meta property="og:locale" content="{"es_ES" if ui == "es" else "en_US"}">',
         f'  <meta property="og:locale:alternate" content="{"en_US" if ui == "es" else "es_ES"}">',
         '  <meta name="twitter:card" content="summary_large_image">',
