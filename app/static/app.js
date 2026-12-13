@@ -124,7 +124,7 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
-const kindColor = (kind) => `--k: var(--${KINDS.includes(kind) || kind === "infix" ? kind : "root"})`; // CSS colour of a morpheme kind
+const kindColor = (kind) => { const k = KINDS.includes(kind) || kind === "infix" ? kind : "root"; return `--k: var(--${k}); --kt: var(--${k}-text)`; }; // CSS colour of a morpheme kind, and its text shade
 
 // --- Interface language -------------------------------------------------
 function applyUi() {

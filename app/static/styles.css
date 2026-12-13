@@ -1,26 +1,27 @@
-/* A modern lab notebook on near-white paper. Few colours: graphite ink and one ink per
-   kind of morpheme, from Sanzo Wada's "A Dictionary of Color Combinations" (1933); every
-   other fill is a tint of those. Each ink reads at 4.5:1 on its own tint. No borders.
-   Handwriting only for margin notes; a dot grid only behind the figures. */
+/* A modern lab notebook on cream paper. The palette is f4f1de, e07a5f, 3d405b, 5f797b,
+   81b29a and f2cc8f: one colour per kind of morpheme, for its bar, swatch and tints. Most are
+   too light to read as text, so each kind also has a text shade, the same hue darkened to
+   read at 4.5:1 on its own tint. The ink is 3d405b darkened, so prefixes stand apart from it.
+   No borders. Handwriting only for margin notes; a dot grid only behind the figures. */
 :root {
-  --paper: #faf9f6;
-  --ink: #111314;      /* Black */
-  --muted: #5d5a52;
+  --paper: #f4f1de;
+  --ink: #1f2133;
+  --muted: #5f5f66;
   --bone: color-mix(in srgb, var(--ink) 5%, var(--paper)); /* soft fills */
   --blue: var(--prefix); /* links, focus, notes, the button */
-  --blue-ink: var(--prefix);
+  --blue-ink: var(--prefix-text);
   --focus: var(--prefix);
   --warn-bg: color-mix(in srgb, var(--root) 10%, var(--paper));
-  --warn-ink: var(--root);
+  --warn-ink: var(--root-text);
 
-  /* One colour per kind of morpheme, also used in the legend. */
-  --prefix: #005b8d;   /* Helvetia Blue */
-  --root: #a84222;     /* Brick Red */
-  --suffix: #1a7444;   /* Diamine Green */
-  --ending: #6450a1;   /* Blue Violet */
-  --infix: #004f46;    /* Dusky Green */
-  --interfix: #004f46;
-  --combining_form: #644b1e; /* Sepia */
+  /* One colour per kind of morpheme (bars, swatches, tints), and its text shade. */
+  --prefix: #3d405b;  --prefix-text: #3d405b;
+  --root: #e07a5f;    --root-text: #af4022;
+  --suffix: #81b29a;  --suffix-text: #446f5a;
+  --ending: #f2cc8f;  --ending-text: #905f11;
+  --combining_form: #5f797b; --combining_form-text: #516768;
+  --infix: #8e5d5d;   --infix-text: #835656; /* 3d405b and e07a5f mixed: the palette has five inks for six kinds */
+  --interfix: var(--infix); --interfix-text: var(--infix-text);
 
   /* Piazzolla for words and prose (it carries polytonic Greek), Azeret Mono for the
      instrument labels, Mynerve for the margin notes. */
@@ -100,7 +101,7 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(
 }
 .search input::-webkit-search-cancel-button { display: none; }
 .go {
-  border: 0; border-radius: 999px; padding: 10px 22px; background: var(--prefix); color: #fff; font: 600 .82rem var(--mono); letter-spacing: .06em; text-transform: uppercase;
+  border: 0; border-radius: 999px; padding: 10px 22px; background: var(--prefix); color: var(--paper); font: 600 .82rem var(--mono); letter-spacing: .06em; text-transform: uppercase;
 }
 .go:hover { background: color-mix(in srgb, var(--prefix) 82%, var(--ink)); }
 .go:disabled { opacity: .6; cursor: progress; }
@@ -109,19 +110,19 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(
 .examples { margin: 18px 0 0; color: var(--muted); font-size: .9rem; }
 /* Each example in its own ink. */
 .example {
-  --k: var(--prefix);
+  --k: var(--prefix); --kt: var(--prefix-text);
   display: inline-block; text-decoration: none;
   background: color-mix(in srgb, var(--k) 10%, var(--paper)); border-radius: 999px; padding: 2px 12px; margin: 4px 2px;
   font-family: var(--serif); color: var(--ink);
 }
-.example:nth-of-type(2) { --k: var(--suffix); }
-.example:nth-of-type(3) { --k: var(--root); }
-.example:nth-of-type(4) { --k: var(--ending); }
+.example:nth-of-type(2) { --k: var(--suffix); --kt: var(--suffix-text); }
+.example:nth-of-type(3) { --k: var(--root); --kt: var(--root-text); }
+.example:nth-of-type(4) { --k: var(--ending); --kt: var(--ending-text); }
 .example:hover { background: color-mix(in srgb, var(--k) 20%, var(--paper)); }
 .has-results .examples { display: none; }
 
 .status { text-align: center; color: var(--muted); min-height: 1.6em; margin: 18px 0 0; }
-.status.error { color: var(--root); }
+.status.error { color: var(--root-text); }
 
 /* --- Results --- */
 .results { padding-bottom: 40px; }
@@ -148,11 +149,11 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(
 /* Badges told apart by colour, not by outline. */
 .badge { font: var(--label); text-transform: uppercase; letter-spacing: .1em; padding: 3px 10px; border-radius: 999px; background: var(--bone); color: var(--ink); white-space: nowrap; }
 .badge.engine { background: color-mix(in srgb, var(--blue) 16%, var(--paper)); }
-.badge.high { background: color-mix(in srgb, var(--suffix) 12%, var(--paper)); color: var(--suffix); }
-.badge.medium { background: color-mix(in srgb, var(--combining_form) 12%, var(--paper)); color: var(--combining_form); }
-.badge.low { background: color-mix(in srgb, var(--root) 12%, var(--paper)); color: var(--root); }
-.badge.colloquial { background: color-mix(in srgb, var(--interfix) 12%, var(--paper)); color: var(--interfix); }
-.badge.not_in_use { background: color-mix(in srgb, var(--ending) 12%, var(--paper)); color: var(--ending); }
+.badge.high { background: color-mix(in srgb, var(--suffix) 12%, var(--paper)); color: var(--suffix-text); }
+.badge.medium { background: color-mix(in srgb, var(--combining_form) 12%, var(--paper)); color: var(--combining_form-text); }
+.badge.low { background: color-mix(in srgb, var(--root) 12%, var(--paper)); color: var(--root-text); }
+.badge.colloquial { background: color-mix(in srgb, var(--interfix) 12%, var(--paper)); color: var(--interfix-text); }
+.badge.not_in_use { background: color-mix(in srgb, var(--ending) 12%, var(--paper)); color: var(--ending-text); }
 .corrected { margin: 0; font-size: .92rem; color: var(--muted); }
 .corrected b { color: var(--ink); font: 600 1.05rem var(--serif); }
 .corrected s { font-family: var(--serif); }
@@ -208,10 +209,10 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(
 .tree > :not(svg) { position: relative; z-index: 1; }
 
 .word { margin: 0; font: 400 clamp(2.4rem, 8vw, 4.2rem)/1.1 var(--serif); letter-spacing: -.01em; word-break: break-word; }
-.word .seg { display: inline-block; position: relative; padding: 0 .04em .3em; color: var(--k, var(--ink)); }
+.word .seg { display: inline-block; position: relative; padding: 0 .04em .3em; color: var(--kt, var(--ink)); }
 .word .seg::after {
   content: ""; position: absolute; left: .06em; right: .06em; bottom: 0; height: .14em;
-  background: var(--k, var(--muted)); border-radius: 999px; opacity: .8;
+  background: var(--k, var(--muted)); border-radius: 999px;
 }
 /* Wires pass behind the base form, on a patch of white. */
 .lemma { width: fit-content; margin: 6px auto 0; padding: 0 12px; color: var(--pencil); font: 1.05rem var(--hand); background: var(--paper); border-radius: 8px; }
@@ -227,8 +228,8 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(
   background: color-mix(in srgb, var(--k) 10%, var(--paper));
   line-height: 1.35;
 }
-.g-kind { font: var(--label); text-transform: uppercase; letter-spacing: .1em; color: var(--k); }
-.g-form { font: 600 1.3rem/1.25 var(--serif); color: var(--k); margin-top: 2px; }
+.g-kind { font: var(--label); text-transform: uppercase; letter-spacing: .1em; color: var(--kt); }
+.g-form { font: 600 1.3rem/1.25 var(--serif); color: var(--kt); margin-top: 2px; }
 .g-lang { font: var(--label); font-weight: 500; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
 .g-meaning { margin-top: 4px; font: 1rem/1.35 var(--serif); }
 
@@ -252,17 +253,17 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0 clamp(
 .node-word { font: 600 1.5rem/1.25 var(--serif); }
 .node-literal { margin: 4px 0 0 !important; color: var(--pencil); font: 1.05rem var(--hand); }
 .node-def { margin: 6px 0 0 !important; font: 1.08rem/1.45 var(--serif); }
-.node-usage { margin: 6px 0 0 !important; font-size: .88rem; color: var(--interfix); }
+.node-usage { margin: 6px 0 0 !important; font-size: .88rem; color: var(--interfix-text); }
 
 /* A word nobody uses: its pieces hatched, a sketch of what it could be. */
 .coined-word .gloss, .coined-word .node {
   background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--k, var(--ending)) 9%, var(--paper)) 0 8px, var(--paper) 8px 14px);
 }
-.coined-word .node { --k: var(--ending); }
-.coined-word .node-usage { color: var(--ending); }
+.coined-word .node { --k: var(--ending); --kt: var(--ending-text); }
+.coined-word .node-usage { color: var(--ending-text); }
 .card .coined {
   max-width: 560px; margin: 12px auto 0; padding: 8px 16px; border-radius: 12px; text-align: center;
-  font-size: .92rem; color: var(--ending); background: color-mix(in srgb, var(--ending) 10%, var(--paper));
+  font-size: .92rem; color: var(--ending-text); background: color-mix(in srgb, var(--ending) 10%, var(--paper));
 }
 
 /* Parts that wrap or stack keep their wires, which pass behind the parts above. */

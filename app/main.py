@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
-from app import seo
+from app import og, seo
 from app.cache import TTLCache
 from app.store import PostgresStore, Store
 from app.config import settings
@@ -489,8 +489,36 @@ async def word_page(
     reader = seo.pick_ui(ui, request.headers.get("accept-language"))
     words = await _summary_words(request, query, lang, reader, exact == "1") if query else []
     word_lang = lang if lang in ("es", "en") else None
-    page = seo.page(_base(), reader, f"/w/{quote(query)}", query=query, word_lang=word_lang, words=words, explicit_ui=ui in ("es", "en"))
+    page = seo.page(_base(), reader, f"/w/{quote(query)}", query=query, word_lang=word_lang, words=words, explicit_ui=ui in ("es", "en"), exact=exact == "1")
     return _html(page, cache=words is not None)
+
+
+OG_IMAGES: TTLCache[bytes] = TTLCache(100, 86400)  # drawn share images, ~60 KB each
+OG_DRAWING = asyncio.Semaphore(1)  # one Pillow drawing at a time: the cached fonts are shared, FreeType isn't thread-safe
+
+
+@app.api_route("/og/{query:path}", methods=["GET", "HEAD"], include_in_schema=False)
+async def og_image(query: str, request: Request, ui: str | None = None, lang: str | None = None, exact: str | None = None) -> Response:
+    """The share image of /w/{query}: its first word cut into its parts. Falls back to
+    the site's picture when the word isn't one, or for now when it can't be had in time."""
+    query = query.replace("+", " ").strip()
+    reader = "es" if ui == "es" else "en"
+    fallback = f'/static/{"og.png" if reader == "es" else "og-en.png"}'
+    words = await _summary_words(request, query, lang if lang in ("es", "en") else None, reader, exact == "1") if query else []
+    if words is None:  # busy or slow: the picture for now, not one to keep
+        return RedirectResponse(fallback, status_code=302, headers={"Cache-Control": "no-store"})
+    known = [w for w in words if w.is_word and (w.definition or w.parts)]
+    if not known:
+        # Only a real "not a word" is kept; an empty card is a lookup that failed for now.
+        settled = all(not w.is_word for w in words)
+        return RedirectResponse(fallback, status_code=302, headers={"Cache-Control": "public, max-age=86400" if settled else "no-store"})
+    word = known[0]
+    key = (word.word, word.language, word.engine, reader)  # the engine: a model's card replaces Wiktionary's
+    if (png := OG_IMAGES.get(key)) is None:
+        async with OG_DRAWING:
+            png = await asyncio.to_thread(og.render, word, reader)
+        OG_IMAGES.set(key, png)
+    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/robots.txt", include_in_schema=False)

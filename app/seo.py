@@ -100,10 +100,10 @@ def _intro(ui: UiLang) -> str:
     t = TEXT[ui]
     return f"""    <section class="intro" aria-label="{escape(t['introLabel'])}" data-i18n-aria="introLabel">
       <div class="tree wired">
-        <h1 class="word" aria-label="Unearth" lang="en"><span class="seg" style="--k: var(--prefix)">un</span><span class="seg" style="--k: var(--root)">earth</span></h1>
+        <h1 class="word" aria-label="Unearth" lang="en"><span class="seg" style="--k: var(--prefix); --kt: var(--prefix-text)">un</span><span class="seg" style="--k: var(--root); --kt: var(--root-text)">earth</span></h1>
         <ol class="glosses">
-          <li class="gloss" style="--k: var(--prefix); --i: 0"><span class="g-kind" data-i18n="prefix">{t['prefix']}</span><span class="g-form" lang="ang">un-</span><span class="g-lang" data-i18n="introOldEnglish">{t['introOldEnglish']}</span><span class="g-meaning" data-i18n="introPrefix">{escape(t['introPrefix'])}</span></li>
-          <li class="gloss" style="--k: var(--root); --i: 1"><span class="g-kind" data-i18n="root">{t['root']}</span><span class="g-form" lang="ang">eorþe</span><span class="g-lang" data-i18n="introOldEnglish">{t['introOldEnglish']}</span><span class="g-meaning" data-i18n="introRoot">{escape(t['introRoot'])}</span></li>
+          <li class="gloss" style="--k: var(--prefix); --kt: var(--prefix-text); --i: 0"><span class="g-kind" data-i18n="prefix">{t['prefix']}</span><span class="g-form" lang="ang">un-</span><span class="g-lang" data-i18n="introOldEnglish">{t['introOldEnglish']}</span><span class="g-meaning" data-i18n="introPrefix">{escape(t['introPrefix'])}</span></li>
+          <li class="gloss" style="--k: var(--root); --kt: var(--root-text); --i: 1"><span class="g-kind" data-i18n="root">{t['root']}</span><span class="g-form" lang="ang">eorþe</span><span class="g-lang" data-i18n="introOldEnglish">{t['introOldEnglish']}</span><span class="g-meaning" data-i18n="introRoot">{escape(t['introRoot'])}</span></li>
         </ol>
         <div class="node">
           <div class="node-word" lang="en">unearth</div>
@@ -150,7 +150,7 @@ def _summary(words: list, ui: UiLang) -> str:
 
 def page(
     base: str, ui: UiLang, path: str, query: str = "", word_lang: str | None = None,
-    words: list | None = None, explicit_ui: bool = False,
+    words: list | None = None, explicit_ui: bool = False, exact: bool = False,
 ) -> str:
     """The page for ``path`` ("/" or "/w/<words>") in the reader's language.
 
@@ -182,6 +182,10 @@ def page(
         title, description = t["title"], t["description"]
     description = description if len(description) <= 160 else description[:157].rsplit(" ", 1)[0] + "…"
 
+    # Word pages get their word drawn (app/og.py); the rest share the static picture.
+    image = _address(base, "/og" + path[2:], lang=word_lang, ui=ui, exact="1" if exact else None) if query and known else f'{base}/static/{"og.png" if ui == "es" else "og-en.png"}'
+    alt = (f"{known[0].word} = {cut}" if query and known and len(known[0].parts) > 1 else known[0].word if query and known
+           else "biodegradable = bio + de + grad + able, con degradable como paso intermedio" if ui == "es" else "biodegradable = bio + de + grad + able, built on degradable")
     head = [
         f"  <title>{escape(title)}</title>",
         f'  <meta name="description" content="{escape(description)}">',
@@ -195,16 +199,16 @@ def page(
         f'  <meta property="og:title" content="{escape(title)}">',
         f'  <meta property="og:description" content="{escape(description)}">',
         f'  <meta property="og:url" content="{escape(canonical)}">',
-        f'  <meta property="og:image" content="{base}/static/{"og.png" if ui == "es" else "og-en.png"}">',
+        f'  <meta property="og:image" content="{escape(image)}">',
         '  <meta property="og:image:width" content="1200">',
         '  <meta property="og:image:height" content="630">',
-        f'  <meta property="og:image:alt" content="{"biodegradable = bio + de + grad + able, con degradable como paso intermedio" if ui == "es" else "biodegradable = bio + de + grad + able, built on degradable"}">',
+        f'  <meta property="og:image:alt" content="{escape(alt)}">',
         f'  <meta property="og:locale" content="{"es_ES" if ui == "es" else "en_US"}">',
         f'  <meta property="og:locale:alternate" content="{"en_US" if ui == "es" else "es_ES"}">',
         '  <meta name="twitter:card" content="summary_large_image">',
         f'  <meta name="twitter:title" content="{escape(title)}">',
         f'  <meta name="twitter:description" content="{escape(description)}">',
-        f'  <meta name="twitter:image" content="{base}/static/{"og.png" if ui == "es" else "og-en.png"}">',
+        f'  <meta name="twitter:image" content="{escape(image)}">',
     ]
     if not query:
         head.append(
@@ -352,8 +356,8 @@ def manifest(base: str) -> dict:
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
-        "background_color": "#faf9f6",
-        "theme_color": "#005b8d",
+        "background_color": "#f4f1de",
+        "theme_color": "#3d405b",
         "icons": [
             {"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"},
             {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},

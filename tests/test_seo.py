@@ -54,6 +54,64 @@ def test_a_word_page_carries_its_breakdown_without_the_script(client, monkeypatc
     assert f'<link rel="canonical" href="{settings.public_url}/w/president?ui=en">' in html
     term = jsonld(html)["@graph"][0]
     assert term["@type"] == "DefinedTerm" and term["name"] == "president"
+    assert f'<meta property="og:image" content="{settings.public_url}/og/president?ui=en">' in html
+
+
+def test_a_word_page_shares_a_picture_of_its_word(client, monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    monkeypatch.setattr(settings, "analyzer", "auto")
+    monkeypatch.setattr(main, "OG_IMAGES", main.TTLCache(10, 60))
+    image = client.get("/og/president?ui=en")
+    assert image.headers["content-type"] == "image/png" and client.messages.calls == []
+    assert Image.open(BytesIO(image.content)).size == (1200, 630)
+    assert client.head("/og/president?ui=en").status_code == 200
+    missing = client.get("/og/xqzzt?ui=es", follow_redirects=False)
+    assert missing.status_code == 302 and missing.headers["location"] == "/static/og.png"
+    assert missing.headers["cache-control"] == "no-store"  # an empty card can't tell "no page" from a failed lookup
+
+
+def test_a_busy_or_failed_lookup_shares_the_site_picture_for_now(client, monkeypatch):
+    monkeypatch.setattr(main, "OG_IMAGES", main.TTLCache(10, 60))
+    monkeypatch.setattr(main, "PRERENDER", asyncio.Semaphore(0))  # two pages already being built
+    busy = client.get("/og/president?ui=en", follow_redirects=False)
+    assert busy.status_code == 302 and busy.headers["cache-control"] == "no-store"
+
+
+def test_the_share_picture_keeps_exact(client, monkeypatch):
+    from tests import wikitext as wt
+    from tests.test_api import PAGES
+
+    monkeypatch.setitem(PAGES, "presidente", wt.PRESIDENTE_EN)
+    page = client.get("/w/presidente?lang=es&ui=es&exact=1").text
+    assert f'content="{settings.public_url}/og/presidente?lang=es&amp;ui=es&amp;exact=1"' in page
+
+
+def test_the_share_picture_draws_parts_and_intermediate_forms():
+    from io import BytesIO
+
+    from PIL import Image
+
+    from app import og
+    from app.etymology import Combination
+    from tests.conftest import make_analysis
+
+    word = make_analysis("biodegradable", [("bio", "combining_form"), ("de", "prefix"), ("grad", "root"), ("able", "suffix")],
+                         combinations=[Combination(first=2, last=3, form="gradable", meaning=""), Combination(first=1, last=3, form="degradable", meaning="")])
+    many = make_analysis("x" * 16, [(c * 2, "root") for c in "abcdefgh"], explanation="", history=[])
+    deep = make_analysis("abcd", [("a", "prefix"), ("b", "prefix"), ("c", "root"), ("d", "suffix")], combinations=[
+        Combination(first=2, last=3, form="cd", meaning=""), Combination(first=1, last=3, form="bcd", meaning=""),
+        Combination(first=0, last=2, form="abc", meaning="")])  # the last overlaps and is ignored by the drawing's levels
+    blank = make_analysis("chido", [], definition="", explanation=" ", history=[])
+    for analysis in (word, many, deep, blank):
+        image = Image.open(BytesIO(og.render(analysis, "es")))
+        assert image.size == (1200, 630)
+        tree = image.crop((60, 100, 700, 560)).convert("L")
+        assert tree.getextrema()[0] < 120, analysis.word  # the left column has ink, not only paper and dots
+    font = og._font("piazzolla-italic-400.ttf", 24)
+    assert og._drawable("βίος", font) and not og._drawable("شيء", font)  # Arabic falls back to its romanisation
 
 
 def test_word_pages_never_ask_a_model(client, monkeypatch):
