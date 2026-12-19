@@ -15,7 +15,7 @@ Misspelt words are corrected before the analysis, and the card says so ("Showing
 
 Colloquial words count too: slang, regional and internet words (*guay*, *chido*, *rizz*) get a "Colloquial" tag, their informal meaning, and where and since when they are used. A word nobody uses but that is built from real parts (*desenamorable*, "that one can fall out of love with") is still broken down, drawn with striped boxes and marked "Not in use": its parts are real morphemes with their real origins, and the card says what it would mean, with no history and low confidence. A string with no real parts (*asdfgh*) is only marked as not a word.
 
-It is meant for classrooms and academic work: answers cite their sources, say how confident they are, can be copied as plain text, and can be downloaded as a picture of the card.
+It is meant for classrooms and academic work: answers cite their sources, say how confident they are, can be copied (as plain text, or with headings and lists when pasted into Docs, Word or Notion), and can be downloaded as a picture of the card.
 
 It works without Claude too: with a free Gemini API key, Google's Gemini writes the same breakdown; with neither, it is read straight from Wiktionary's etymology templates (see [Without Claude](#without-claude)). A model adds the literal reading in prose and the explanation of how the meaning changed.
 

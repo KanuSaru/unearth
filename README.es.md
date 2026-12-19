@@ -15,7 +15,7 @@ Las palabras mal escritas se corrigen antes del análisis y la tarjeta lo indica
 
 También entran las palabras coloquiales: las de jerga, regionales o de internet (*guay*, *chido*, *rizz*) llevan la etiqueta «Coloquial», su significado informal y dónde y desde cuándo se usan. Una palabra que nadie usa pero que está hecha de partes reales (*desenamorable*, «de quien uno puede desenamorarse») se descompone igual, dibujada con recuadros rayados y marcada «No está en uso»: sus partes son morfemas reales con su origen real, y la tarjeta dice qué significaría, sin historia y con confianza baja. Una secuencia sin partes reales (*asdfgh*) solo se marca como no palabra.
 
-Está pensado para clases y trabajos académicos: las respuestas citan sus fuentes, indican su nivel de confianza, se pueden copiar como texto y se pueden descargar como imagen de la tarjeta.
+Está pensado para clases y trabajos académicos: las respuestas citan sus fuentes, indican su nivel de confianza, se pueden copiar (como texto, o con títulos y listas al pegarlas en Docs, Word o Notion) y se pueden descargar como imagen de la tarjeta.
 
 También funciona sin Claude: con una clave gratuita de la API de Gemini, Gemini (de Google) escribe el mismo análisis; sin ninguna de las dos, se lee directamente de las plantillas de etimología de Wiktionary (ver [Sin Claude](#sin-claude)). Un modelo añade el sentido literal en prosa y la explicación de cómo cambió el significado.
 

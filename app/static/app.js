@@ -31,7 +31,7 @@ const STRINGS = {
     confidence: { high: "confianza alta", medium: "confianza media", low: "confianza baja" },
     unsourced: "Wiktionary no respalda todo este análisis: parte se basa en conocimiento general. Contrástalo antes de citarlo.",
     notWord: "No parece una palabra de este idioma, ni se puede formar con sus partes.",
-    sources: "Fuentes:", noSources: "Sin entrada en Wiktionary.", copy: "Copiar", copied: "Copiado", picture: "Descargar imagen",
+    sources: "Fuentes:", noSources: "Sin entrada en Wiktionary.", copy: "Copiar texto", copied: "Copiado", picture: "Descargar imagen", parts: "Partes", seeAt: "Ver en",
     truncated: (n) => `Solo se analizaron las primeras ${n} palabras con contenido.`,
     missing: "No se obtuvo análisis para:",
     errors: {
@@ -72,7 +72,7 @@ const STRINGS = {
     confidence: { high: "high confidence", medium: "medium confidence", low: "low confidence" },
     unsourced: "Wiktionary does not back all of this analysis: part of it rests on general knowledge. Check it before citing.",
     notWord: "This doesn't look like a word of this language, nor one its parts could make.",
-    sources: "Sources:", noSources: "No Wiktionary entry.", copy: "Copy", copied: "Copied", picture: "Download image",
+    sources: "Sources:", noSources: "No Wiktionary entry.", copy: "Copy text", copied: "Copied", picture: "Download image", parts: "Parts", seeAt: "See it at",
     truncated: (n) => `Only the first ${n} content words were analyzed.`,
     missing: "No analysis came back for:",
     errors: {
@@ -621,22 +621,57 @@ function makeMovable(tree) {
 const resized = new ResizeObserver((entries) => entries.forEach((e) => wire(e.target)));
 const introObserver = new ResizeObserver((entries) => entries.forEach((e) => wire(e.target)));
 
-/** Copies the analysis as plain text, for notes or a class handout. */
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/** Copies the analysis for notes or a class handout: plain text with sections, and the same
+ * as HTML so it pastes with headings and a list into Docs, Word or Notion. */
 async function copy(w, button) {
   const s = t();
-  const lines = [
-    `${w.word}${w.corrected_from ? ` (${w.corrected_from})` : ""}${w.parts.length ? ` = ${w.parts.map((p) => p.segment).join(" + ")}` : ""}`,
-    ...w.parts.map((p) => `  ${p.segment} (${(s.kinds[p.kind] || p.kind).toLowerCase()}): ${s.from} ${p.origin_language} ${p.origin_form}, "${p.meaning}"`),
-    w.literal_meaning && `${s.literal}: ${w.literal_meaning}`,
-    w.definition && `${s.meaning}: ${w.definition}`,
-    w.usage && w.usage !== "standard" && [s.usage[w.usage], w.usage_note].filter(Boolean).join(": "),
-    w.explanation,
-    w.history.length && `${s.history}: ${w.history.map((st) => `${st.language} ${st.form}`).join(" → ")}`,
+  const q = (x) => (state.ui === "es" ? `«${x}»` : `“${x}”`);
+  const page = `${location.origin}${state.ui === "es" ? "/es" : ""}/w/${encodeURIComponent(w.word)}`;
+  const kind = (p) => (s.kinds[p.kind] || p.kind).toLowerCase();
+  const title = `${w.word}${w.corrected_from ? ` (${w.corrected_from})` : ""}`;
+  const formula = w.parts.map((p) => p.segment).join(" + ");
+  const usage = w.usage && w.usage !== "standard" && [s.usage[w.usage], w.usage_note].filter(Boolean).join(": ");
+  const steps = w.history.map((st) => `${st.language} ${st.form}${st.gloss ? ` (${st.gloss})` : ""}`);
+  const heading = w.engine === "wiktionary" ? s.etymology : s.explanation;
+  /** A part's kind, origin and meaning, leaving out what the card leaves out; ``html`` escapes and italicises the form. */
+  const partText = (p, html = false) => {
+    const e = html ? esc : (x) => x;
+    const form = p.origin_form && (html ? `<i>${esc(p.origin_form)}</i>` : p.origin_form);
+    const origin = [p.origin_language && e(p.origin_language), form].filter(Boolean).join(" ");
+    return [e(kind(p)), origin && `${e(s.from)} ${origin}`, p.meaning && e(q(p.meaning))].filter(Boolean);
+  };
+
+  const text = [
+    [title, formula].filter(Boolean).join("\n"),
+    w.parts.length && [s.parts, ...w.parts.map((p) => `• ${p.segment}: ${partText(p).join(", ")}`)].join("\n"),
+    [w.literal_meaning && `${s.literal}: ${q(w.literal_meaning)}`, w.definition && `${s.meaning}: ${w.definition}`, usage].filter(Boolean).join("\n"),
+    w.explanation && `${heading}\n${w.explanation}`,
+    steps.length && `${s.history}\n${steps.join(" → ")}`,
     w.note,
-    w.sources.length && `${s.sources} ${w.sources.map((x) => x.url).join(" ")} (CC BY-SA 4.0)`,
-  ].filter(Boolean);
+    [w.sources.length && `${s.sources} ${w.sources.map((x) => x.url).join(" ")} (CC BY-SA 4.0)`, `${s.seeAt} Unearth: ${page}`].filter(Boolean).join("\n"),
+  ].filter(Boolean).join("\n\n");
+
+  const html = [
+    `<h2>${esc(title)}</h2>`,
+    formula && `<p><b>${esc(formula)}</b></p>`,
+    w.parts.length && `<ul>${w.parts.map((p) => `<li><b>${esc(p.segment)}</b>: ${partText(p, true).join(", ")}</li>`).join("")}</ul>`,
+    w.literal_meaning && `<p><b>${esc(s.literal)}:</b> ${esc(q(w.literal_meaning))}</p>`,
+    w.definition && `<p><b>${esc(s.meaning)}:</b> ${esc(w.definition)}</p>`,
+    usage && `<p><i>${esc(usage)}</i></p>`,
+    w.explanation && `<h3>${esc(heading)}</h3><p>${esc(w.explanation)}</p>`,
+    steps.length && `<h3>${esc(s.history)}</h3><p>${steps.map(esc).join(" → ")}</p>`,
+    w.note && `<p>${esc(w.note)}</p>`,
+    `<p><small>${w.sources.length ? `${esc(s.sources)} ${w.sources.map((x) => `<a href="${esc(x.url)}">${esc(x.title)}</a>`).join(", ")} (CC BY-SA 4.0) · ` : ""}<a href="${esc(page)}">Unearth</a></small></p>`,
+  ].filter(Boolean).join("");
+
   try {
-    await navigator.clipboard.writeText(lines.join("\n"));
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]);
+    } catch {
+      await navigator.clipboard.writeText(text); // no ClipboardItem, or the browser refused text/html
+    }
     button.textContent = s.copied;
     setTimeout(() => (button.textContent = s.copy), 1500);
   } catch {
