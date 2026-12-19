@@ -516,12 +516,14 @@ async def word_page(
     return _html(page, cache=words is not None)
 
 
-PICTURES: TTLCache[bytes] = TTLCache(100, 86400)  # drawn previews and cards, ~60-200 KB each
+PICTURES: TTLCache[bytes] = TTLCache(100, 86400)  # drawn previews and cards, ~60-250 KB each
 DRAWING = asyncio.Semaphore(1)  # one Pillow drawing at a time: the cached fonts are shared, FreeType isn't thread-safe
 
 
-async def _picture(request: Request, query: str, ui: str | None, lang: str | None, exact: str | None, kind: str) -> Response | None:
-    """The PNG ``kind`` ("og" or "card") of the first word of /w/{query}, or None when there
+async def _picture(
+    request: Request, query: str, ui: str | None, lang: str | None, exact: str | None, kind: str, shape: str = "landscape"
+) -> Response | None:
+    """The PNG ``kind`` ("og" or "card", in ``shape``) of the first word of /w/{query}, or None when there
     is none: no such word (``request.state.settled``) or none to be had for now."""
     query = query.replace("+", " ").strip()
     reader = "es" if ui == "es" else "en"
@@ -532,10 +534,10 @@ async def _picture(request: Request, query: str, ui: str | None, lang: str | Non
     if not known:
         return None
     word = known[0]
-    key = (kind, word.word, word.language, word.engine, reader)  # the engine: a model's card replaces Wiktionary's
+    key = (kind, shape, word.word, word.language, word.engine, reader)  # the engine: a model's card replaces Wiktionary's
     if (png := PICTURES.get(key)) is None:
         async with DRAWING:
-            png = await asyncio.to_thread(og.render if kind == "og" else card.render, word, reader)
+            png = await asyncio.to_thread(og.render, word, reader) if kind == "og" else await asyncio.to_thread(card.render, word, reader, shape)
         PICTURES.set(key, png)
     # A download asks again each time: the model's card may have replaced the quick one since.
     return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400" if kind == "og" else "no-cache"})
@@ -552,9 +554,13 @@ async def og_image(query: str, request: Request, ui: str | None = None, lang: st
 
 
 @app.api_route("/card/{query:path}", methods=["GET", "HEAD"], include_in_schema=False)
-async def card_image(query: str, request: Request, ui: str | None = None, lang: str | None = None, exact: str | None = None) -> Response:
-    """A picture of the card of /w/{query}'s first word, for the Download image button."""
-    if (picture := await _picture(request, query, ui, lang, exact, "card")) is not None:
+async def card_image(
+    query: str, request: Request, ui: str | None = None, lang: str | None = None, exact: str | None = None, shape: str | None = None
+) -> Response:
+    """A picture of the card of /w/{query}'s first word, for the Download image button:
+    1920x1080, or 1080x1920 with ?shape=portrait."""
+    shape = "portrait" if shape == "portrait" else "landscape"
+    if (picture := await _picture(request, query, ui, lang, exact, "card", shape)) is not None:
         return picture
     if request.state.settled:
         return PlainTextResponse("No such word", status_code=404)

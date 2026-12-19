@@ -86,6 +86,8 @@ def test_a_word_page_shares_a_picture_of_its_word(client, monkeypatch):
     assert client.head("/og/president?ui=en").status_code == 200
     card = client.get("/card/president?ui=en")  # the Download image button's picture, a different drawing
     assert card.headers["content-type"] == "image/png" and card.content != image.content
+    assert Image.open(BytesIO(card.content)).size == (1920, 1080)
+    assert Image.open(BytesIO(client.get("/card/president?ui=en&shape=portrait").content)).size == (1080, 1920)
     assert client.get("/card/xqzzt?ui=es").status_code == 503  # an empty card: maybe a failed lookup, try again
     missing = client.get("/og/xqzzt?ui=es", follow_redirects=False)
     assert missing.status_code == 302 and missing.headers["location"] == "/static/og.png"
@@ -145,9 +147,14 @@ def test_the_share_picture_draws_parts_and_intermediate_forms():
     blank = make_analysis("chido", [], definition="", explanation=" ", history=[])
     for analysis in (word, many, deep, blank):
         picture = Image.open(BytesIO(card.render(analysis, "es")))
-        assert picture.size == (1200, 630)
-        tree = picture.crop((60, 100, 700, 560)).convert("L")
+        assert picture.size == (1920, 1080)
+        tree = picture.crop((96, 160, 1120, 900)).convert("L")
         assert tree.getextrema()[0] < 120, analysis.word  # the left column has ink, not only paper and dots
+        tall = Image.open(BytesIO(card.render(analysis, "es", "portrait"))).convert("L")
+        assert tall.size == (1080, 1920), analysis.word
+        assert tall.crop((64, 336, 1016, 1580)).getextrema()[0] < 120, analysis.word  # ink inside the safe area
+        for unsafe in ((0, 0, 1080, 250), (0, 1580, 1080, 1920), (0, 0, 64, 1920), (1016, 0, 1080, 1920)):  # nothing under the stories' bars
+            assert tall.crop(unsafe).getextrema()[0] > 200, (analysis.word, unsafe)
         preview = Image.open(BytesIO(og.render(analysis, "es")))
         assert preview.size == (1200, 630) and preview.crop((60, 150, 1140, 380)).convert("L").getextrema()[0] < 120, analysis.word
     font = card._font("piazzolla-italic-400.ttf", 24)

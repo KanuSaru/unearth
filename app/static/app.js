@@ -31,7 +31,7 @@ const STRINGS = {
     confidence: { high: "confianza alta", medium: "confianza media", low: "confianza baja" },
     unsourced: "Wiktionary no respalda todo este análisis: parte se basa en conocimiento general. Contrástalo antes de citarlo.",
     notWord: "No parece una palabra de este idioma, ni se puede formar con sus partes.",
-    sources: "Fuentes:", noSources: "Sin entrada en Wiktionary.", copy: "Copiar texto", copied: "Copiado", picture: "Descargar imagen", parts: "Partes", seeAt: "Ver en",
+    sources: "Fuentes:", noSources: "Sin entrada en Wiktionary.", copy: "Copiar texto", copied: "Copiado", picture: "Descargar imagen", preview: "Vista previa", save: "Descargar", close: "Cerrar", drawing: "Dibujando la imagen…", drawFailed: "No se pudo dibujar la imagen. Inténtalo de nuevo en un momento.", parts: "Partes", seeAt: "Ver en", shape: "Formato", landscape: "Horizontal", portrait: "Vertical", retry: "Reintentar",
     truncated: (n) => `Solo se analizaron las primeras ${n} palabras con contenido.`,
     missing: "No se obtuvo análisis para:",
     errors: {
@@ -72,7 +72,7 @@ const STRINGS = {
     confidence: { high: "high confidence", medium: "medium confidence", low: "low confidence" },
     unsourced: "Wiktionary does not back all of this analysis: part of it rests on general knowledge. Check it before citing.",
     notWord: "This doesn't look like a word of this language, nor one its parts could make.",
-    sources: "Sources:", noSources: "No Wiktionary entry.", copy: "Copy text", copied: "Copied", picture: "Download image", parts: "Parts", seeAt: "See it at",
+    sources: "Sources:", noSources: "No Wiktionary entry.", copy: "Copy text", copied: "Copied", picture: "Download image", preview: "Preview", save: "Download", close: "Close", drawing: "Drawing the image…", drawFailed: "Couldn't draw the image. Try again in a moment.", parts: "Parts", seeAt: "See it at", shape: "Format", landscape: "Landscape", portrait: "Portrait", retry: "Try again",
     truncated: (n) => `Only the first ${n} content words were analyzed.`,
     missing: "No analysis came back for:",
     errors: {
@@ -450,7 +450,7 @@ function card(w) {
           { class: "card-actions" },
           // A picture of this card, drawn by the server (app/card.py).
           w.is_word && (w.definition || w.parts.length)
-            ? h("a", { class: "copy", href: `/card/${encodeURIComponent(w.word)}?lang=${w.language}&ui=${state.ui}&exact=1`, download: `unearth-${w.word}.png` }, s.picture)
+            ? h("button", { type: "button", class: "picture", onclick: () => previewCard(w) }, icon(DOWNLOAD_ICON), s.picture)
             : null,
           h("button", { type: "button", class: "copy", onclick: (e) => copy(w, e.currentTarget) }, s.copy)
         )
@@ -621,6 +621,14 @@ function makeMovable(tree) {
 const resized = new ResizeObserver((entries) => entries.forEach((e) => wire(e.target)));
 const introObserver = new ResizeObserver((entries) => entries.forEach((e) => wire(e.target)));
 
+const DOWNLOAD_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>';
+/** A static SVG icon: h() makes HTML elements, so the markup goes in as our own string. */
+function icon(svg) {
+  const el = h("span", { class: "icon", "aria-hidden": "true" });
+  el.innerHTML = svg;
+  return el;
+}
+
 const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 /** Copies the analysis for notes or a class handout: plain text with sections, and the same
@@ -677,6 +685,78 @@ async function copy(w, button) {
   } catch {
     /* clipboard blocked: nothing to do */
   }
+}
+
+/** Shows the card's picture before saving it, landscape (1920x1080) or portrait for stories
+ * (1080x1920). Each shape is fetched once, so the file saved is the one previewed even if the
+ * model's card replaces the quick one meanwhile. */
+function previewCard(w) {
+  const s = t();
+  const pictures = {}; // shape → object URL, or a promise of one while it's drawn
+  let shown = "landscape";
+  const frame = h("div", { class: "preview-frame" });
+  const status = h("p", { class: "visually-hidden", role: "status" }); // stays in the dialog so readers announce its changes
+  const save = h("a", { class: "picture", "aria-disabled": "true" }, icon(DOWNLOAD_ICON), s.save);
+  const picks = ["landscape", "portrait"].map((shape) =>
+    h("button", { type: "button", "aria-pressed": String(shape === shown), onclick: () => show(shape) }, s[shape])
+  );
+  const dialog = h(
+    "dialog",
+    { class: "preview", "aria-label": `${s.preview}: ${w.word}`, lang: state.ui },
+    frame,
+    status,
+    h("div", { class: "preview-actions" },
+      h("div", { class: "shape-pick", role: "group", "aria-label": s.shape }, picks),
+      h("button", { type: "button", class: "copy", onclick: () => dialog.close() }, s.close),
+      save)
+  );
+  dialog.addEventListener("click", (e) => {
+    const r = dialog.getBoundingClientRect(); // the dialog itself is the target of clicks on its blank paper too
+    if (e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    Object.values(pictures).forEach((p) => typeof p === "string" && URL.revokeObjectURL(p));
+  });
+
+  const draw = (shape) =>
+    (pictures[shape] ??= fetch(`/card/${encodeURIComponent(w.word)}?lang=${w.language}&ui=${state.ui}&exact=1&shape=${shape}`)
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
+      .then((blob) => {
+        if (!dialog.isConnected) throw new Error("closed"); // closed while drawing: no URL to leak
+        return (pictures[shape] = URL.createObjectURL(blob));
+      })
+      .catch((err) => {
+        delete pictures[shape]; // the next click asks again
+        throw err;
+      }));
+
+  async function show(shape) {
+    shown = shape;
+    picks.forEach((b, i) => b.setAttribute("aria-pressed", String(["landscape", "portrait"][i] === shape)));
+    frame.className = `preview-frame ${shape}`;
+    save.setAttribute("aria-disabled", "true");
+    save.removeAttribute("href");
+    frame.replaceChildren(h("p", { class: "preview-status" }, s.drawing));
+    status.textContent = s.drawing;
+    try {
+      const url = await draw(shape);
+      if (shown !== shape || !dialog.isConnected) return; // switched or closed while drawing
+      frame.replaceChildren(h("img", { src: url, alt: `${s.preview}: ${w.word}`, width: shape === "portrait" ? 1080 : 1920, height: shape === "portrait" ? 1920 : 1080 }));
+      save.href = url;
+      save.download = `unearth-${w.word}${shape === "portrait" ? "-vertical" : ""}.png`;
+      save.removeAttribute("aria-disabled");
+      status.textContent = "";
+    } catch {
+      if (shown !== shape || !dialog.isConnected) return;
+      frame.replaceChildren(h("p", { class: "preview-status failed" }, s.drawFailed, " ", h("button", { type: "button", class: "copy", onclick: () => (show(shape), picks.find((b) => b.getAttribute("aria-pressed") === "true").focus()) }, s.retry)));
+      status.textContent = s.drawFailed;
+    }
+  }
+
+  document.body.append(dialog);
+  dialog.showModal();
+  show(shown);
 }
 
 // --- Wiring -----------------------------------------------------------------

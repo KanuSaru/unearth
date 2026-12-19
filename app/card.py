@@ -1,6 +1,7 @@
 """A picture of a word's card as the page draws it (the tree of its parts, its intermediate
 forms and meaning, then how it came to mean it and its history), with the site's name and
-address: a 1200x630 PNG, for the card's Download image button.
+address: a PNG for the card's Download image button, 1920x1080 or 1080x1920 for stories
+(Instagram, WhatsApp, TikTok), the same drawing stacked inside their safe area.
 
 The fonts in app/fonts are fixed instances of the page's fonts (SIL Open Font License,
 licences in app/static/fonts).
@@ -14,8 +15,16 @@ from PIL import Image, ImageDraw, ImageFont
 
 from app.etymology import WordAnalysis
 
-W, H = 1200, 630
-TOP, BOTTOM = 92, 576  # the room between the name and the address
+W, H = 1200, 630  # the link preview's size (app/og.py)
+UNIT = 1.6  # pixels per drawing unit: the card is laid out at 1200x675 units, drawn at 1920x1080
+# Per shape, in units: the page, its margins (left, top, right, bottom) and the name's baseline and the address's top.
+# Portrait is for stories (Instagram, WhatsApp, TikTok) and keeps clear of what they lay over a 1080x1920
+# picture: the progress and account bar at the top (250 px), the reply bar at the bottom (340 px), 64 px a side.
+# Its drawing sits on a sheet of paper (its box in units) over a darker ground, so the covered bands read as a frame.
+SHAPES = {
+    "landscape": {"size": (1200, 675), "margins": (48, 92, 48, 54), "name": 52, "address": 621},
+    "portrait": {"size": (675, 1200), "margins": (40, 210, 40, 262), "name": 186, "address": 962, "sheet": (22, 128, 653, 1072)},
+}
 FONTS = Path(__file__).parent / "fonts"
 PAPER, INK, MUTED, PENCIL = (244, 241, 222), (31, 33, 51), (95, 95, 102), (107, 102, 93)
 INKS = {  # each kind's colour (bars, tints) and text shade, as in styles.css
@@ -111,7 +120,7 @@ def _grid(draw, box: tuple, z: int) -> None:
     """The dot grid behind the tree, fading toward its edges, as on the page."""
     x0, y0, x1, y1 = box
     cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
-    step = 18 * z
+    step = round(18 * z)
     for y in range(int(y0) // step * step + step // 2, int(y1), step):
         for x in range(int(x0) // step * step + step // 2, int(x1), step):
             r = (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2) ** 0.5
@@ -322,40 +331,62 @@ def _story(word: WordAnalysis, t: dict, s: float, left: float, width: float):
     return height, drawing
 
 
-def render(word: WordAnalysis, ui: str) -> bytes:
+def render(word: WordAnalysis, ui: str, shape: str = "landscape") -> bytes:
     t = TEXT["es" if ui == "es" else "en"]
-    z = 2  # drawn at twice the size and scaled down: smooth wires and even letter-spacing
-    image = Image.new("RGB", (W * z, H * z), PAPER)
+    spec = SHAPES.get(shape, SHAPES["landscape"])
+    (w, h), (ml, mt, mr, mb) = spec["size"], spec["margins"]
+    z = 2 * UNIT  # drawn at twice the size and scaled down: smooth wires and even letter-spacing
+    image = Image.new("RGB", (round(w * z), round(h * z)), _mix(INK, 0.09) if "sheet" in spec else PAPER)
     draw = ImageDraw.Draw(image)
+    if "sheet" in spec:
+        draw.rounded_rectangle(tuple(v * z for v in spec["sheet"]), radius=18 * z, fill=PAPER)
 
     has_story = bool(word.explanation.strip() or word.history)
-    tree_left, tree_width = (40 * z, 680 * z) if has_story else (60 * z, (W - 120) * z)
-    story_left, story_width = 760 * z, (W - 760 - 48) * z
-    top_edge, room = TOP * z, (BOTTOM - TOP) * z
-    tree = None
-    for s in (1.0, 0.94, 0.88, 0.82, 0.76, 0.7, 0.64, 0.58, 0.52, 0.46):  # shrink until it fits
-        tree = _tree(word, t, s * z, tree_left, tree_width) or tree
-        if tree and tree[0] <= room:
-            break
-    if tree is None:  # too many parts for one row even small: the word wired to its meaning
-        tree = _tree(word, t, z, tree_left, tree_width, bare=True)
-    story = None
-    if has_story:
-        for s in (1.0, 0.92, 0.84, 0.76, 0.68):
-            story = _story(word, t, s * z, story_left, story_width)
-            if story is None or story[0] <= room:
+    top_edge, room = mt * z, (h - mt - mb) * z
+    tree = story = None
+    if shape == "portrait":  # the tree above its story, both the safe area's width, shrunk together until they fit
+        tree_left = story_left = ml * z
+        tree_width = story_width = (w - ml - mr) * z
+        gap = 40 * z
+        scales = (2.2, 2.0, 1.85, 1.7, 1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1.0, 0.94, 0.88, 0.82, 0.76, 0.7, 0.64, 0.58, 0.52, 0.46)
+        for s in scales:  # a short word grows to fill the page
+            tree = _tree(word, t, s * z, tree_left, tree_width) or tree
+            story = _story(word, t, min(1.7, s + 0.1) * z, story_left, story_width) if has_story else None
+            if tree and tree[0] + (gap + story[0] if story else 0) <= room:
+                break  # shortcut: a very long story can still run past the safe area at the smallest scale; it stays on the picture
+        if tree is None:
+            tree = _tree(word, t, z, tree_left, tree_width, bare=True)
+        # What room is left is shared out above, between and below the two, so neither floats in a gap.
+        spare = max(0, room - (tree[0] if tree else 0) - (gap + story[0] if story else 0)) / (3 if story else 2)
+        tree_top = top_edge + spare
+        story_top = tree_top + (tree[0] if tree else 0) + gap + spare
+    else:
+        tree_left, tree_width = (40 * z, 680 * z) if has_story else (60 * z, (w - 120) * z)
+        story_left, story_width = 760 * z, (w - 760 - mr) * z
+        for s in (1.0, 0.94, 0.88, 0.82, 0.76, 0.7, 0.64, 0.58, 0.52, 0.46):  # shrink until it fits
+            tree = _tree(word, t, s * z, tree_left, tree_width) or tree
+            if tree and tree[0] <= room:
                 break
+        if tree is None:  # too many parts for one row even small: the word wired to its meaning
+            tree = _tree(word, t, z, tree_left, tree_width, bare=True)
+        if has_story:
+            for s in (1.0, 0.92, 0.84, 0.76, 0.68):
+                story = _story(word, t, s * z, story_left, story_width)
+                if story is None or story[0] <= room:
+                    break
+        tree_top = top_edge + max(0, (room - tree[0]) / 2) if tree else 0
+        story_top = top_edge + max(0, (room - story[0]) / 2) if story else 0
 
     if tree:
-        top = top_edge + max(0, (room - tree[0]) / 2)
-        _grid(draw, (tree_left - 30 * z, top - 30 * z, tree_left + tree_width + 30 * z, top + tree[0] + 30 * z), z)
-        tree[1](draw, top)
+        bleed = 0 if shape == "portrait" else 30 * z  # portrait keeps even the dots out of the apps' overlays
+        _grid(draw, (tree_left - bleed, tree_top - 30 * z, tree_left + tree_width + bleed, tree_top + tree[0] + 30 * z), z)
+        tree[1](draw, tree_top)
     if story:
-        story[1](draw, top_edge + max(0, (room - story[0]) / 2))
+        story[1](draw, story_top)
 
-    draw.text((48 * z, 52 * z), "Unearth", font=_font(BOLD, 26 * z), fill=INK, anchor="ls")
-    _spaced(draw, (W - 48) * z, (H - 52) * z, "unearth.erickdonado.com", _font(MONO, 15 * z), MUTED, 0.8 * z, "r", caps=False)
+    draw.text((ml * z, spec["name"] * z), "Unearth", font=_font(BOLD, 26 * z), fill=INK, anchor="ls")
+    _spaced(draw, (w - mr) * z, spec["address"] * z, "unearth.erickdonado.com", _font(MONO, 15 * z), MUTED, 0.8 * z, "r", caps=False)
 
     out = io.BytesIO()
-    image.resize((W, H), Image.LANCZOS).save(out, "PNG", optimize=True)
+    image.resize((round(w * UNIT), round(h * UNIT)), Image.LANCZOS).save(out, "PNG", optimize=True)
     return out.getvalue()
