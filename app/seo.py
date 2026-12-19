@@ -12,6 +12,7 @@ Also here: robots.txt, sitemap.xml, llms.txt, the OpenSearch description
 and the web app manifest.
 """
 
+import hashlib
 import json
 import re
 from html import escape
@@ -21,7 +22,14 @@ from urllib.parse import quote, urlencode
 
 UiLang = Literal["en", "es"]
 NAME = "Unearth"
-TEMPLATE = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+STATIC = Path(__file__).parent / "static"
+# Each script and stylesheet address carries a hash of the file, so a deploy reaches browsers
+# that kept the old one (/static/ sends no Cache-Control, so they guess how long to keep it).
+TEMPLATE = re.sub(
+    r'(?<=")/static/((?:app\.js|styles\.css|fonts\.css))(?=")',
+    lambda m: f"/static/{m.group(1)}?v={hashlib.sha256((STATIC / m.group(1)).read_bytes()).hexdigest()[:10]}",
+    (STATIC / "index.html").read_text(encoding="utf-8"),
+)
 PLACEHOLDER = re.compile(r"\{\{([a-z_:A-Z]+)\}\}")
 
 # The interface text the server writes into the page (the script rewrites the

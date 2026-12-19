@@ -235,3 +235,10 @@ def test_exact_on_a_word_page_keeps_the_word_as_typed(client, monkeypatch):
     typed = client.get("/es/w/presidnete?lang=es&exact=1").text
     assert "<h2>presidente</h2>" in corrected
     assert "<h2>presidnete</h2>" in typed and "<h2>presidente</h2>" not in typed
+
+
+def test_scripts_and_styles_carry_their_version(client):
+    page = client.get("/").text
+    for name in ("app.js", "styles.css", "fonts.css"):
+        assert f'"/static/{name}?v=' in page, name  # a deploy reaches browsers that kept the old file
+    assert client.get("/static/app.js?v=x").status_code == 200
