@@ -4,10 +4,12 @@ address: a PNG for the card's Download image button, 1920x1080 or 1080x1920 for 
 (Instagram, WhatsApp, TikTok), the same drawing stacked inside their safe area.
 
 The fonts in app/fonts are fixed instances of the page's fonts (SIL Open Font License,
-licences in app/static/fonts).
+licences in app/static/fonts), and a subset of Noto Serif for the letters they lack
+(Middle English ȝ, Proto-Germanic ʀ, Cyrillic…; licence in app/fonts).
 """
 
 import io
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -43,6 +45,7 @@ TEXT = {
 }
 SERIF, BOLD, ITALIC = "piazzolla-400.ttf", "piazzolla-600.ttf", "piazzolla-italic-400.ttf"
 MONO, HAND = "azeretmono-500.ttf", "mynerve-400.ttf"
+FALLBACK = "notoserif-400.ttf"  # Latin, IPA, Greek and Cyrillic, for letters the others lack
 
 
 @lru_cache(maxsize=256)
@@ -64,20 +67,65 @@ def _glyph(c: str, font) -> bytes:
     return canvas.tobytes()
 
 
-@lru_cache(maxsize=4096)
-def _missing(name: str, size: int, c: str) -> bool:
-    font = _font(name, size)
-    return not c.isspace() and _glyph(c, font) == _glyph("", font)
+@lru_cache(maxsize=8)
+def _box(name: str) -> bytes:
+    return _glyph("", _font(name, 48))
+
+
+@lru_cache(maxsize=8192)
+def _missing(name: str, c: str) -> bool:
+    """Whether font ``name`` lacks ``c``, at one size: a font has a letter at every size or none."""
+    return not c.isspace() and _glyph(c, _font(name, 48)) == _box(name)
+
+
+def _has(font, c: str) -> bool:
+    return not _missing(Path(font.path).name, c)
+
+
+def _runs(text: str, font) -> list[tuple[str, object]]:
+    """``text`` cut into runs of one font each: ``font`` where it has the letter, else the
+    fallback at the same size. A letter neither has (Arabic, Gothic…) is left out, not drawn as a box."""
+    runs: list[tuple[str, object]] = []
+    for c in text:
+        f = font if _has(font, c) else _font(FALLBACK, font.size)  # loaded only for a size that needs it
+        f = f if f is font or _has(f, c) else None
+        if f is None:
+            continue
+        if f is not font and unicodedata.combining(c) and runs and runs[-1][1] is font and _has(f, runs[-1][0][-1]):
+            # a mark from the fallback takes its letter along, so the two are placed together
+            base, runs[-1] = runs[-1][0][-1], (runs[-1][0][:-1], font)
+            runs = [r for r in runs if r[0]]
+            c = base + c
+        if runs and runs[-1][1] is f:
+            runs[-1] = (runs[-1][0] + c, f)
+        else:
+            runs.append((c, f))
+    return runs
+
+
+def _length(text: str, font) -> float:
+    return sum(f.getlength(run) for run, f in _runs(text, font))
+
+
+def _text(draw, xy: tuple, text: str, font, fill, anchor: str = "la") -> None:
+    """``draw.text`` with the fallback font for missing letters. ``anchor``: l, m or r, then a (top) or s (baseline)."""
+    x, y = xy
+    x -= {"l": 0, "m": _length(text, font) / 2, "r": _length(text, font)}[anchor[0]]
+    if anchor[1] == "a":
+        y += font.getmetrics()[0]  # every run on the main font's baseline
+    for run, f in _runs(text, font):
+        draw.text((x, y), run, font=f, fill=fill, anchor="ls")
+        x += f.getlength(run)
 
 
 def _drawable(text: str, font) -> bool:
-    """Whether ``font`` has every character of ``text``: a missing one draws the same box
-    as a private-use character (Arabic, Devanagari, reconstructed ʰ… are not in these fonts)."""
-    return not any(_missing(Path(font.path).name, font.size, c) for c in text)
+    """Whether every character of ``text`` can be drawn, in ``font`` or the fallback: a missing
+    one draws the same box as a private-use character (Arabic, Devanagari, Gothic… are in neither)."""
+    return all(_has(font, c) or _has(_font(FALLBACK, font.size), c) for c in text)
 
 
 def _caps(text: str, font, spacing: float, caps: bool = True) -> float:
-    return sum(font.getlength(c) for c in (text.upper() if caps else text)) + spacing * max(0, len(text) - 1)
+    return sum(_length(c, font) for c in (text.upper() if caps else text)) + spacing * max(0, len(text) - 1)
 
 
 def _spaced(draw, x: float, y: float, text: str, font, fill, spacing: float, align: str = "m", caps: bool = True) -> None:
@@ -85,15 +133,15 @@ def _spaced(draw, x: float, y: float, text: str, font, fill, spacing: float, ali
     text = text.upper() if caps else text
     x -= {"l": 0, "m": _caps(text, font, spacing, caps) / 2, "r": _caps(text, font, spacing, caps)}[align]
     for c in text:
-        draw.text((x, y), c, font=font, fill=fill, anchor="la")
-        x += font.getlength(c) + spacing
+        _text(draw, (x, y), c, font, fill)
+        x += _length(c, font) + spacing
 
 
 def _fit(text: str, font, width: float) -> str:
     """``text`` cut with an ellipsis to fit ``width``, at a word when it can."""
-    if font.getlength(text) <= width:
+    if _length(text, font) <= width:
         return text
-    while text and font.getlength(text + "…") > width:
+    while text and _length(text + "…", font) > width:
         text = text.rsplit(" ", 1)[0] if " " in text.strip() else text[:-1]
     return text.rstrip(" ,;.") + "…"
 
@@ -102,7 +150,7 @@ def _wrap(text: str, font, width: float, most: int) -> list[str]:
     """``text`` in lines of ``width``, at most ``most`` of them, the last cut with an ellipsis."""
     lines: list[str] = []
     for word in text.split():
-        if lines and font.getlength(f"{lines[-1]} {word}") <= width:
+        if lines and _length(f"{lines[-1]} {word}", font) <= width:
             lines[-1] += f" {word}"
         else:
             lines.append(word)
@@ -150,7 +198,7 @@ class Box:
 
     def __init__(self, lines: list, fill: tuple, pad: tuple[float, float], radius: float, width: float | None = None):
         self.lines, self.fill, self.pad, self.radius = lines, fill, pad, radius
-        inner = max((_caps(t, f, sp) if sp is not None else f.getlength(t)) for t, f, _, sp in lines) if lines else 0
+        inner = max((_caps(t, f, sp) if sp is not None else _length(t, f)) for t, f, _, sp in lines) if lines else 0
         self.w = max(width or 0, inner + 2 * pad[0])
         self.h = sum(f.size * (1.3 if sp is None else 1.55) for _, f, _, sp in lines) + 2 * pad[1]
         self.x = self.y = 0.0
@@ -168,7 +216,7 @@ class Box:
         y, middle = self.y + self.pad[1], self.x + self.w / 2
         for text, font, color, spacing in self.lines:
             if spacing is None:
-                draw.text((middle, y + font.size * 0.12), text, font=font, fill=color, anchor="ma")
+                _text(draw, (middle, y + font.size * 0.12), text, font, color, "ma")
             else:
                 _spaced(draw, middle, y + font.size * 0.35, text, font, color, spacing)
             y += font.size * (1.3 if spacing is None else 1.55)  # labels get air above and below
@@ -200,9 +248,9 @@ def _tree(word: WordAnalysis, t: dict, s: float, left: float, width: float, bare
 
     segments = [(p.segment, INKS.get(p.kind, (INK, INK))) for p in parts] or [(word.word, None)]
     whole = _font(SERIF, 100)
-    size = min(64 * s, width / max(1.0, sum(whole.getlength(seg) for seg, _ in segments)) * 100)
+    size = min(64 * s, width / max(1.0, sum(_length(seg, whole) for seg, _ in segments)) * 100)
     word_font = _font(SERIF, size)
-    widths = [word_font.getlength(seg) for seg, _ in segments]
+    widths = [_length(seg, word_font) for seg, _ in segments]
     word_h = size * 1.15 + size * 0.14
 
     # Intermediate forms in rows, innermost first; each wired from the units right inside it.
@@ -234,7 +282,7 @@ def _tree(word: WordAnalysis, t: dict, s: float, left: float, width: float, bare
         baseline = top + size * 0.92
         bars = []
         for (segment, colors), w in zip(segments, widths):
-            draw.text((x, baseline), segment, font=word_font, fill=colors[1] if colors else INK, anchor="ls")
+            _text(draw, (x, baseline), segment, word_font, colors[1] if colors else INK, "ls")
             if colors:
                 y = baseline + size * 0.22
                 draw.rounded_rectangle((x + size * 0.06, y, x + w - size * 0.06, y + size * 0.12), radius=size * 0.06, fill=colors[0])
@@ -312,7 +360,7 @@ def _story(word: WordAnalysis, t: dict, s: float, left: float, width: float):
             _spaced(draw, left, y, t["explanation"], label, MUTED, space, "l")
             y += head
             for line in lines:
-                draw.text((left, y), line, font=body, fill=INK, anchor="la")
+                _text(draw, (left, y), line, body, INK)
                 y += body.size * 1.5
             y += 18 * s if rows else 0
         if rows:

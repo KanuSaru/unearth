@@ -159,6 +159,11 @@ def test_the_share_picture_draws_parts_and_intermediate_forms():
         assert preview.size == (1200, 630) and preview.crop((60, 150, 1140, 380)).convert("L").getextrema()[0] < 120, analysis.word
     font = card._font("piazzolla-italic-400.ttf", 24)
     assert card._drawable("βίος", font) and not card._drawable("شيء", font)  # Arabic falls back to its romanisation
+    assert card._drawable("berȝe *baʀi", font)  # Middle English and Proto-Germanic letters come from the fallback font
+    assert [f.path.endswith(card.FALLBACK) for _, f in card._runs("berȝe", font)] == [False, True, False]
+    assert "".join(run for run, _ in card._runs("a𐌱b", font)) == "ab"  # Gothic is in no font: left out, not boxed
+    assert card._drawable("*h₂ŕ̥tḱos *bʰer- ǵʰ ꝥ", font)  # Proto-Indo-European notation, nothing left out
+    assert [run for run, _ in card._runs("ŕ̥t", font)] == ["ŕ̥", "t"]  # a fallback mark takes its letter along
 
 
 def test_word_pages_never_ask_a_model(client, monkeypatch):

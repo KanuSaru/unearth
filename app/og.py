@@ -8,7 +8,7 @@ import io
 
 from PIL import Image, ImageDraw
 
-from app.card import BOLD, HAND, INK, INKS, ITALIC, MONO, MUTED, PAPER, PENCIL, SERIF, TEXT, W, H, _caps, _drawable, _fit, _font, _mix, _spaced
+from app.card import BOLD, HAND, INK, INKS, ITALIC, MONO, MUTED, PAPER, PENCIL, SERIF, TEXT, W, H, _caps, _drawable, _fit, _font, _length, _mix, _spaced, _text
 from app.etymology import WordAnalysis
 
 MARGIN = 72
@@ -45,9 +45,9 @@ def render(word: WordAnalysis, ui: str, tagline: str | None = None) -> bytes:
     shown = [i for i, lv in enumerate(levels) if lv <= 2]  # room for two levels above the word
 
     whole = _font(SERIF, 1000)
-    size = min(132, (W - 2 * MARGIN - 20) / max(1.0, sum(whole.getlength(s) for s, _, _ in parts)) * 1000) * z
+    size = min(132, (W - 2 * MARGIN - 20) / max(1.0, sum(_length(s, whole) for s, _, _ in parts)) * 1000) * z
     font = _font(SERIF, size)
-    widths = [font.getlength(s) for s, _, _ in parts]
+    widths = [_length(s, font) for s, _, _ in parts]
     baseline = (316 + (24 if any(levels[i] == 2 for i in shown) else 0)) * z
     x0 = (W * z - sum(widths)) / 2
     lefts = [x0 + sum(widths[:i]) for i in range(len(parts))]
@@ -57,7 +57,7 @@ def render(word: WordAnalysis, ui: str, tagline: str | None = None) -> bytes:
     lowest = 0.0  # where the labels end, to keep them off the meaning
     for (segment, kind, form), left, width in zip(parts, lefts, widths):
         bar, color = INKS.get(kind, (INK, INK))
-        draw.text((left, baseline), segment, font=font, fill=color, anchor="ls")
+        _text(draw, (left, baseline), segment, font, color, "ls")
         if not kind or not segment:
             continue
         top = baseline + size * 0.3  # below the descenders, as on the page
@@ -66,7 +66,7 @@ def render(word: WordAnalysis, ui: str, tagline: str | None = None) -> bytes:
         form = next((f for f in (form.split(" (")[0], form.partition(" (")[2].rstrip(")")) if f and _drawable(f, form_font)), "")
         name = t["kinds"][kind]
         lines = name.split(" ", 1) if " " in name and _caps(name, kind_font, 1.5 * z) > width else [name]  # "ELEMENTO / COMPOSITIVO"
-        half = max(*(_caps(line, kind_font, 1.5 * z) for line in lines), form_font.getlength(form)) / 2
+        half = max(*(_caps(line, kind_font, 1.5 * z) for line in lines), _length(form, form_font)) / 2
         middle = min(max(left + width / 2, MARGIN * z + half), (W - MARGIN) * z - half)  # inside the picture
         gap = 12 * z
         row = 0 if middle - half > rows[0] + gap else 1 if middle - half > rows[1] + gap else min((0, 1), key=lambda r: rows[r])
@@ -74,7 +74,7 @@ def render(word: WordAnalysis, ui: str, tagline: str | None = None) -> bytes:
         y = top + 36 * z + row * 80 * z
         for n, line in enumerate(lines):
             _spaced(draw, middle, y + n * 18 * z, line, kind_font, color, 1.5 * z)
-        draw.text((middle, y + 46 * z + (len(lines) - 1) * 18 * z), form, font=form_font, fill=INK, anchor="ms")
+        _text(draw, (middle, y + 46 * z + (len(lines) - 1) * 18 * z), form, form_font, INK, "ms")
         lowest = max(lowest, y + 54 * z + (len(lines) - 1) * 18 * z)
 
     hand = _font(HAND, 25 * z)
@@ -89,13 +89,13 @@ def render(word: WordAnalysis, ui: str, tagline: str | None = None) -> bytes:
         draw.arc((left, y, left + 2 * r, y + 2 * r), 180, 270, fill=PENCIL, width=2 * z)
         draw.arc((right - 2 * r, y, right, y + 2 * r), 270, 360, fill=PENCIL, width=2 * z)
         if _drawable(c.form, hand):
-            draw.text(((left + right) / 2, y - 10 * z), c.form, font=hand, fill=PENCIL, anchor="ms")
+            _text(draw, ((left + right) / 2, y - 10 * z), c.form, hand, PENCIL, "ms")
 
     _spaced(draw, (W - MARGIN) * z, (H - 76) * z, "unearth.erickdonado.com", _font(MONO, 17 * z), PENCIL, 1 * z, "r", caps=False)
     meaning = _font(ITALIC, 30 * z)
     text = tagline or word.definition or word.literal_meaning
     if lowest < (H - 62 - 36) * z:  # crowded labels win over the meaning
-        draw.text((MARGIN * z, (H - 62) * z), _fit(text, meaning, (W - 2 * MARGIN - 330) * z), font=meaning, fill=INK, anchor="ls")
+        _text(draw, (MARGIN * z, (H - 62) * z), _fit(text, meaning, (W - 2 * MARGIN - 330) * z), meaning, INK, "ls")
 
     out = io.BytesIO()
     image.resize((W, H), Image.LANCZOS).save(out, "PNG", optimize=True)
